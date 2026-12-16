@@ -1,0 +1,1121 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070B18" />
+  <meta name="description" content="갤럭시 시계 앱의 모든 기능(알람·세계시각·스톱워치·타이머)에 영어 음성 퀴즈 알람 해제를 결합한 WakeSpeak 시연 앱" />
+  <title>WakeSpeak · 갤럭시 시계 + 영어 음성 퀴즈 알람</title>
+  <link rel="icon" type="image/jpeg" href="assets/wakespeak-icon.jpg" />
+  <link rel="apple-touch-icon" href="assets/wakespeak-icon.jpg" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="studio-shell">
+    <!-- Desktop Showcase Companion Panel -->
+    <aside class="companion-panel" aria-label="시연 컨트롤 패널">
+      <div class="brand-header">
+        <div class="brand-icon-wrap">
+          <img src="assets/wakespeak-icon.jpg" alt="WakeSpeak 앱 아이콘" />
+        </div>
+        <div>
+          <div class="brand-kicker">Galaxy Clock × WakeSpeak</div>
+          <h1 class="brand-title">WakeSpeak</h1>
+          <p class="brand-subtitle">갤럭시 시계 앱 전체 기능 +<br />영어 음성 퀴즈 알람 해제</p>
+        </div>
+      </div>
+
+      <section class="panel-card">
+        <div class="panel-card-title">
+          <span>즉시 시연 컨트롤</span>
+          <span style="color: var(--accent-coral); font-size: 10.5px;">LIVE DEMO</span>
+        </div>
+        <button id="sideTriggerBtn" type="button" class="cta-ring-btn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+            <path d="M2 8c0-2.2.7-4.3 2-6"/>
+            <path d="M22 8a10 10 0 0 0-2-6"/>
+          </svg>
+          지금 바로 알람 울리기
+        </button>
+
+        <div class="demo-btn-grid">
+          <button type="button" class="demo-chip-btn" data-jump-tab="alarms">알람</button>
+          <button type="button" class="demo-chip-btn" data-jump-tab="world">세계시각</button>
+          <button type="button" class="demo-chip-btn" data-jump-tab="stopwatch">스톱워치</button>
+          <button type="button" class="demo-chip-btn" data-jump-tab="timer">타이머</button>
+          <button type="button" class="demo-chip-btn" id="sideOpenQuizBtn">퀴즈·통계</button>
+          <button type="button" class="demo-chip-btn" id="sideOpenSettingsBtn">시계 설정</button>
+        </div>
+      </section>
+
+      <section class="panel-card">
+        <div class="panel-card-title">
+          <span>브라우저 엔진 상태</span>
+        </div>
+        <div class="status-list">
+          <div class="status-row">
+            <span>영어 음성인식 (en-US)</span>
+            <span id="speechStatusBadge" class="status-badge info">확인 중</span>
+          </div>
+          <div class="status-row">
+            <span>문제 읽어주기 (TTS)</span>
+            <span id="ttsStatusBadge" class="status-badge info">확인 중</span>
+          </div>
+          <div class="status-row">
+            <span>알람·타이머 사운드</span>
+            <span class="status-badge ok">Web Audio 준비</span>
+          </div>
+          <div class="status-row">
+            <span>연결 환경</span>
+            <span id="originStatusBadge" class="status-badge info">로컬</span>
+          </div>
+          <div class="status-row">
+            <span>다음 공휴일</span>
+            <span id="nextHolidayBadge" class="status-badge info">확인 중</span>
+          </div>
+          <div class="status-row">
+            <span>삭제 방지 잠금</span>
+            <span id="lockStatusBadge" class="status-badge ok">고정 보호됨</span>
+          </div>
+        </div>
+        <p class="panel-tip" id="engineHintText">
+          실시간 영어 음성인식 상태를 확인하고 있습니다.
+        </p>
+      </section>
+
+      <section class="panel-card">
+        <div class="panel-card-title">
+          <span>나노바나나 디자인 에셋</span>
+          <button type="button" id="sideGalleryLink" style="color: var(--accent-cyan); font-size: 11px; font-weight: 700;">크게 보기 →</button>
+        </div>
+        <div class="thumb-strip">
+          <button type="button" class="thumb-btn" data-design-index="0" title="앱 아이콘">
+            <img src="assets/wakespeak-icon.jpg" alt="앱 아이콘" />
+          </button>
+          <button type="button" class="thumb-btn" data-design-index="1" title="알람 목록 UI">
+            <img src="assets/ui-alarms-screen.jpg" alt="알람 목록 UI" />
+          </button>
+          <button type="button" class="thumb-btn" data-design-index="2" title="알람 울림 UI">
+            <img src="assets/ui-ringing-screen.jpg" alt="알람 울림 UI" />
+          </button>
+          <button type="button" class="thumb-btn" data-design-index="3" title="퀴즈 통계 UI">
+            <img src="assets/ui-stats-screen.jpg" alt="퀴즈 통계 UI" />
+          </button>
+          <button type="button" class="thumb-btn" data-design-index="4" title="UX 플로우 보드">
+            <img src="assets/ux-flow-board.jpg" alt="UX 플로우 보드" />
+          </button>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Interactive Galaxy Smartphone Frame -->
+    <main class="phone-stage">
+      <div class="galaxy-frame">
+        <div class="galaxy-screen">
+          <!-- Status Bar -->
+          <div class="status-bar" aria-hidden="true">
+            <span id="statusClock">06:30</span>
+            <span class="punch-hole"></span>
+            <span class="status-icons">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M5 12.55a11 11 0 0 1 14.08 0"/>
+                <path d="M1.42 9a16 16 0 0 1 21.16 0"/>
+                <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+                <circle cx="12" cy="20" r="1" fill="currentColor"/>
+              </svg>
+              <span>5G</span>
+              <span class="battery-pill"><span class="battery-fill"></span></span>
+            </span>
+          </div>
+
+          <!-- Active Snooze Strip (visible when an alarm is snoozed) -->
+          <div class="snooze-banner" id="snoozeBanner" style="display: none;">
+            <span id="snoozeBannerText">다시 울림 대기 중</span>
+            <button type="button" id="cancelSnoozeBtn" class="snooze-cancel-btn">취소</button>
+          </div>
+
+          <!-- Scrollable Content -->
+          <div class="app-scroll" id="appScroll">
+            <!-- TAB 1: ALARMS (Galaxy Clock + WakeSpeak) -->
+            <section id="tab-alarms" class="tab-panel active" aria-label="알람">
+              <header class="oneui-header">
+                <div class="oneui-header-text">
+                  <div class="oneui-kicker">WakeSpeak · 시계</div>
+                  <h2 class="oneui-title" id="alarmHeroTitle">다음 알람까지</h2>
+                  <p class="oneui-subtitle" id="nextAlarmCountdown">활성화된 알람을 확인하는 중...</p>
+                </div>
+                <div class="header-actions">
+                  <button type="button" class="header-icon-btn" id="headerAddAlarmBtn" title="알람 추가" aria-label="알람 추가">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                      <line x1="12" y1="5" x2="12" y2="19"/>
+                      <line x1="5" y1="12" x2="19" y2="12"/>
+                    </svg>
+                  </button>
+                  <button type="button" class="header-icon-btn" id="headerMenuBtn" title="더보기" aria-label="더보기 메뉴">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                      <circle cx="12" cy="5" r="1.8"/>
+                      <circle cx="12" cy="12" r="1.8"/>
+                      <circle cx="12" cy="19" r="1.8"/>
+                    </svg>
+                  </button>
+                </div>
+              </header>
+
+              <div class="quick-demo-banner">
+                <div>
+                  <div class="banner-title">영어 음성 퀴즈 알람 체험</div>
+                  <div class="banner-sub">지금 울리고 영어로 말해보세요</div>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <button type="button" class="banner-sub-btn" id="openQuizChipBtn">퀴즈·통계</button>
+                  <button type="button" class="banner-action-btn" id="inlineTriggerBtn">울리기</button>
+                </div>
+              </div>
+
+              <div class="holiday-banner" id="holidayBanner" style="display: none;">
+                <span id="holidayBannerText">🎉 오늘은 공휴일입니다</span>
+                <button type="button" id="disableSimHolidayBtn" class="holiday-banner-btn">해제</button>
+              </div>
+
+              <div class="alarm-list" id="alarmList"></div>
+            </section>
+
+            <!-- TAB 2: WORLD CLOCK -->
+            <section id="tab-world" class="tab-panel" aria-label="세계시각">
+              <header class="oneui-header">
+                <div class="oneui-header-text">
+                  <div class="oneui-kicker">세계시각</div>
+                  <h2 class="oneui-title" id="localHeroTime">06:30</h2>
+                  <p class="oneui-subtitle" id="localHeroMeta">대한민국 표준시 · GMT+9</p>
+                </div>
+                <div class="header-actions">
+                  <button type="button" class="header-icon-btn" id="worldAddCityBtn" title="도시 추가" aria-label="도시 추가">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                      <line x1="12" y1="5" x2="12" y2="19"/>
+                      <line x1="5" y1="12" x2="19" y2="12"/>
+                    </svg>
+                  </button>
+                  <button type="button" class="header-icon-btn" id="worldMenuBtn" title="더보기" aria-label="더보기 메뉴">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                      <circle cx="12" cy="5" r="1.8"/>
+                      <circle cx="12" cy="12" r="1.8"/>
+                      <circle cx="12" cy="19" r="1.8"/>
+                    </svg>
+                  </button>
+                </div>
+              </header>
+
+              <!-- Samsung Time Zone Converter Card -->
+              <div class="glass-card converter-card">
+                <div class="card-head" style="margin-bottom: 8px;">
+                  <h3>시간대 변환기</h3>
+                  <div style="display:flex; align-items:center; gap:8px;">
+                    <span id="converterOffsetLabel" style="color:var(--accent-cyan); font-weight:700;">현재 시각</span>
+                    <button type="button" class="mini-pill-reset" id="resetConverterBtn" style="display:none;">현재로</button>
+                  </div>
+                </div>
+                <input type="range" id="timeConverterSlider" class="galaxy-slider" min="-720" max="720" step="30" value="0" aria-label="시간대 변환 슬라이더" />
+                <div class="slider-marks">
+                  <span>-12시간</span>
+                  <span>현재</span>
+                  <span>+12시간</span>
+                </div>
+              </div>
+
+              <div class="world-city-list" id="worldCityList"></div>
+            </section>
+
+            <!-- TAB 3: STOPWATCH -->
+            <section id="tab-stopwatch" class="tab-panel" aria-label="스톱워치">
+              <header class="oneui-header">
+                <div class="oneui-header-text">
+                  <div class="oneui-kicker">스톱워치</div>
+                  <h2 class="oneui-title">정밀 측정</h2>
+                  <p class="oneui-subtitle" id="swStatusSubtitle">시작 버튼을 눌러 측정을 시작하세요</p>
+                </div>
+                <div class="header-actions">
+                  <button type="button" class="header-icon-btn" id="swCopyLapsBtn" title="구간 기록 복사" aria-label="구간 기록 복사" style="display:none;">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="9" y="9" width="13" height="13" rx="2"/>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                    </svg>
+                  </button>
+                  <button type="button" class="header-icon-btn" id="swMenuBtn" title="더보기" aria-label="더보기 메뉴">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                      <circle cx="12" cy="5" r="1.8"/>
+                      <circle cx="12" cy="12" r="1.8"/>
+                      <circle cx="12" cy="19" r="1.8"/>
+                    </svg>
+                  </button>
+                </div>
+              </header>
+
+              <div class="sw-dial-wrap">
+                <svg class="sw-dial-svg" viewBox="0 0 260 260" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="swGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stop-color="#38BDF8" />
+                      <stop offset="100%" stop-color="#5B6CFF" />
+                    </linearGradient>
+                  </defs>
+                  <circle cx="130" cy="130" r="112" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="6" />
+                  <circle id="swProgressCircle" cx="130" cy="130" r="112" fill="none" stroke="url(#swGrad)" stroke-width="6" stroke-linecap="round" stroke-dasharray="703.72" stroke-dashoffset="703.72" />
+                </svg>
+                <div class="sw-dial-center">
+                  <div class="sw-main-time" id="swMainTime">00:00.00</div>
+                  <div class="sw-lap-live" id="swCurrentLapTime">구간 00:00.00</div>
+                </div>
+              </div>
+
+              <div class="sw-controls" id="swControls">
+                <button type="button" class="clock-pill-btn primary" id="swStartBtn">시작</button>
+              </div>
+
+              <div class="glass-card lap-table-card" id="lapTableCard" style="display:none;">
+                <div class="lap-header-row">
+                  <span>구간</span>
+                  <span>구간 시간</span>
+                  <span>전체 시간</span>
+                </div>
+                <div class="lap-list" id="swLapList"></div>
+              </div>
+            </section>
+
+            <!-- TAB 4: TIMER -->
+            <section id="tab-timer" class="tab-panel" aria-label="타이머">
+              <header class="oneui-header">
+                <div class="oneui-header-text">
+                  <div class="oneui-kicker">타이머</div>
+                  <h2 class="oneui-title">카운트다운</h2>
+                  <p class="oneui-subtitle" id="timerSubtitle">시간을 설정하거나 프리셋을 선택하세요</p>
+                </div>
+                <div class="header-actions">
+                  <button type="button" class="header-icon-btn" id="timerAddPresetBtn" title="프리셋 추가" aria-label="프리셋 추가">
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                      <line x1="12" y1="5" x2="12" y2="19"/>
+                      <line x1="5" y1="12" x2="19" y2="12"/>
+                    </svg>
+                  </button>
+                  <button type="button" class="header-icon-btn" id="timerMenuBtn" title="더보기" aria-label="더보기 메뉴">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                      <circle cx="12" cy="5" r="1.8"/>
+                      <circle cx="12" cy="12" r="1.8"/>
+                      <circle cx="12" cy="19" r="1.8"/>
+                    </svg>
+                  </button>
+                </div>
+              </header>
+
+              <!-- Timer Picker View -->
+              <div id="timerPickerView">
+                <div class="timer-wheel-card">
+                  <div class="timer-col">
+                    <span class="timer-unit">시간</span>
+                    <button type="button" class="time-step-btn" data-tstep="h" data-delta="1" aria-label="시간 증가">▲</button>
+                    <input type="text" id="timerInputH" class="timer-digit-input" value="00" maxlength="2" inputmode="numeric" aria-label="시간" />
+                    <button type="button" class="time-step-btn" data-tstep="h" data-delta="-1" aria-label="시간 감소">▼</button>
+                  </div>
+                  <span class="time-colon">:</span>
+                  <div class="timer-col">
+                    <span class="timer-unit">분</span>
+                    <button type="button" class="time-step-btn" data-tstep="m" data-delta="1" aria-label="분 증가">▲</button>
+                    <input type="text" id="timerInputM" class="timer-digit-input" value="05" maxlength="2" inputmode="numeric" aria-label="분" />
+                    <button type="button" class="time-step-btn" data-tstep="m" data-delta="-1" aria-label="분 감소">▼</button>
+                  </div>
+                  <span class="time-colon">:</span>
+                  <div class="timer-col">
+                    <span class="timer-unit">초</span>
+                    <button type="button" class="time-step-btn" data-tstep="s" data-delta="5" aria-label="초 증가">▲</button>
+                    <input type="text" id="timerInputS" class="timer-digit-input" value="00" maxlength="2" inputmode="numeric" aria-label="초" />
+                    <button type="button" class="time-step-btn" data-tstep="s" data-delta="-5" aria-label="초 감소">▼</button>
+                  </div>
+                </div>
+
+                <div class="timer-quick-chips">
+                  <button type="button" class="quick-chip" data-add-sec="60">+1분</button>
+                  <button type="button" class="quick-chip" data-add-sec="180">+3분</button>
+                  <button type="button" class="quick-chip" data-add-sec="300">+5분</button>
+                  <button type="button" class="quick-chip" data-add-sec="600">+10분</button>
+                  <button type="button" class="quick-chip" data-add-sec="1800">+30분</button>
+                  <button type="button" class="quick-chip" data-add-sec="3600">+1시간</button>
+                </div>
+
+                <input type="text" id="timerLabelInput" class="field-input" placeholder="타이머 이름 (선택, 예: 스트레칭)" style="margin-bottom: 14px;" />
+
+                <div class="sw-controls" style="margin-top: 4px; margin-bottom: 16px;">
+                  <button type="button" class="clock-pill-btn secondary" id="timerClearPickerBtn">초기화</button>
+                  <button type="button" class="clock-pill-btn primary" id="timerStartBtn">시작</button>
+                </div>
+              </div>
+
+              <!-- Running / Active Timers View -->
+              <div id="timerActiveView" style="display:none;">
+                <div class="timer-ring-wrap">
+                  <svg class="sw-dial-svg" viewBox="0 0 260 260" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="tmGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#FF8A5B" />
+                        <stop offset="55%" stop-color="#5B6CFF" />
+                        <stop offset="100%" stop-color="#38BDF8" />
+                      </linearGradient>
+                    </defs>
+                    <circle cx="130" cy="130" r="112" fill="none" stroke="rgba(148,163,184,0.14)" stroke-width="7" />
+                    <circle id="timerProgressCircle" cx="130" cy="130" r="112" fill="none" stroke="url(#tmGrad)" stroke-width="7" stroke-linecap="round" stroke-dasharray="703.72" stroke-dashoffset="0" />
+                  </svg>
+                  <div class="sw-dial-center">
+                    <div class="timer-active-name" id="activeTimerName">타이머</div>
+                    <div class="sw-main-time" id="activeTimerRemaining">05:00</div>
+                    <div class="timer-end-chip" id="activeTimerEndTime">🔔 06:35 알람 울림</div>
+                  </div>
+                </div>
+
+                <div class="sw-controls">
+                  <button type="button" class="clock-pill-btn secondary" id="timerCancelActiveBtn">취소</button>
+                  <button type="button" class="clock-pill-btn secondary" id="timerPlus1mBtn">+1분</button>
+                  <button type="button" class="clock-pill-btn danger" id="timerPauseResumeBtn">일시정지</button>
+                </div>
+
+                <div style="text-align:center; margin-top: 10px;">
+                  <button type="button" class="mini-action-btn" id="timerAddAnotherBtn" style="color:var(--accent-cyan);">+ 새 타이머 추가</button>
+                </div>
+
+                <div class="active-timer-list" id="activeTimerList"></div>
+              </div>
+
+              <!-- Saved Presets (Galaxy 자주 쓰는 타이머) -->
+              <div class="glass-card" style="margin-top: 14px;">
+                <div class="card-head">
+                  <h3>자주 쓰는 타이머</h3>
+                  <span id="presetCountLabel">5개</span>
+                </div>
+                <div class="preset-grid" id="timerPresetGrid"></div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Exact Samsung Galaxy Clock 4-Tab Bottom Navigation -->
+          <nav class="bottom-nav" aria-label="갤럭시 시계 하단 탭">
+            <button type="button" class="nav-btn active" data-tab="alarms">
+              <span class="nav-icon-pill">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="13" r="8"/>
+                  <path d="M12 9v4l2 2"/>
+                  <path d="M5 3 2 6"/>
+                  <path d="m22 6-3-3"/>
+                </svg>
+              </span>
+              <span>알람</span>
+            </button>
+            <button type="button" class="nav-btn" data-tab="world">
+              <span class="nav-icon-pill">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"/>
+                  <path d="M3 12h18"/>
+                  <path d="M12 3a14 14 0 0 1 0 18"/>
+                  <path d="M12 3a14 14 0 0 0 0 18"/>
+                </svg>
+              </span>
+              <span>세계시각</span>
+            </button>
+            <button type="button" class="nav-btn" data-tab="stopwatch">
+              <span class="nav-icon-pill">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="10" y1="2" x2="14" y2="2"/>
+                  <line x1="12" y1="14" x2="15" y2="11"/>
+                  <circle cx="12" cy="14" r="8"/>
+                </svg>
+              </span>
+              <span>스톱워치</span>
+            </button>
+            <button type="button" class="nav-btn" data-tab="timer">
+              <span class="nav-icon-pill">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 22h14"/>
+                  <path d="M5 2h14"/>
+                  <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/>
+                  <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>
+                </svg>
+              </span>
+              <span>타이머</span>
+            </button>
+          </nav>
+
+          <div class="gesture-pill" aria-hidden="true"></div>
+
+          <!-- Overflow Menu Sheet (Galaxy Clock ⋮ Menu) -->
+          <div class="sheet-backdrop" id="overflowMenuBackdrop" role="dialog" aria-modal="true" aria-label="시계 메뉴">
+            <div class="bottom-sheet compact-sheet">
+              <div class="sheet-handle"></div>
+              <div class="menu-list">
+                <button type="button" class="menu-item-btn" data-menu-action="quiz">
+                  <span>영어 퀴즈 라이브러리 · 기상 통계</span>
+                  <span class="menu-badge">WakeSpeak</span>
+                </button>
+                <button type="button" class="menu-item-btn" data-menu-action="settings">
+                  <span>시계 설정 (시간 형식 · 음원 · 발음 판정)</span>
+                </button>
+                <button type="button" class="menu-item-btn" data-menu-action="sort-alarms">
+                  <span id="menuSortLabel">알람 정렬: 시간순</span>
+                </button>
+                <button type="button" class="menu-item-btn" data-menu-action="toggle-all-on">
+                  <span>모든 알람 켜기</span>
+                </button>
+                <button type="button" class="menu-item-btn" data-menu-action="toggle-all-off">
+                  <span>모든 알람 끄기</span>
+                </button>
+                <button type="button" class="menu-item-btn" data-menu-action="design">
+                  <span>나노바나나 디자인 시안 보기</span>
+                </button>
+                <button type="button" class="menu-item-btn" data-menu-action="holidays">
+                  <span>공휴일 캘린더 · 시뮬레이션</span>
+                </button>
+                <button type="button" class="menu-item-btn" data-menu-action="security">
+                  <span>삭제 방지 비밀번호 잠금</span>
+                  <span class="menu-badge" id="menuLockBadge">고정 잠금</span>
+                </button>
+              </div>
+              <button type="button" class="secondary-btn" id="closeOverflowMenuBtn" style="width:100%; margin-top:10px;">닫기</button>
+            </div>
+          </div>
+
+          <!-- Full Galaxy Alarm Add/Edit Bottom Sheet -->
+          <div class="sheet-backdrop" id="alarmSheetBackdrop" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+            <div class="bottom-sheet">
+              <div class="sheet-handle"></div>
+              <div class="sheet-title-row">
+                <h2 id="sheetTitle">알람 추가</h2>
+                <button type="button" id="closeSheetBtn" class="mini-action-btn" aria-label="닫기" style="font-size: 18px;">✕</button>
+              </div>
+              <form id="alarmForm">
+                <div class="time-picker-row">
+                  <div class="ampm-toggle-col">
+                    <button type="button" class="ampm-pill-btn active" data-ampm="AM">오전</button>
+                    <button type="button" class="ampm-pill-btn" data-ampm="PM">오후</button>
+                  </div>
+                  <div class="time-col">
+                    <button type="button" class="time-step-btn" data-step="hour" data-delta="1" aria-label="시 증가">▲</button>
+                    <input type="text" id="inputHour" class="time-digit-input" value="06" maxlength="2" inputmode="numeric" aria-label="시" />
+                    <button type="button" class="time-step-btn" data-step="hour" data-delta="-1" aria-label="시 감소">▼</button>
+                  </div>
+                  <span class="time-colon">:</span>
+                  <div class="time-col">
+                    <button type="button" class="time-step-btn" data-step="minute" data-delta="5" aria-label="분 증가">▲</button>
+                    <input type="text" id="inputMinute" class="time-digit-input" value="30" maxlength="2" inputmode="numeric" aria-label="분" />
+                    <button type="button" class="time-step-btn" data-step="minute" data-delta="-5" aria-label="분 감소">▼</button>
+                  </div>
+                </div>
+
+                <label class="form-label">반복 요일 (미선택 시 지정 날짜 / 1회)</label>
+                <div class="day-chips" id="dayChips"></div>
+
+                <div id="onceDateRow" style="display:none; margin-bottom: 10px;">
+                  <label class="form-label" for="inputOnceDate">울릴 날짜 (선택)</label>
+                  <input type="date" id="inputOnceDate" class="field-input" />
+                </div>
+
+                <div class="editor-group" style="margin-top: 4px; margin-bottom: 10px;">
+                  <div class="editor-toggle-row">
+                    <div>
+                      <div class="setting-label">공휴일에는 알람 끄기</div>
+                      <div class="setting-desc" id="edHolidayNextText">대한민국 법정 공휴일·대체공휴일 자동 제외</div>
+                    </div>
+                    <button type="button" class="toggle-switch on" id="edSkipHolidaysToggle" aria-label="공휴일에는 알람 끄기"></button>
+                  </div>
+                </div>
+
+                <label class="form-label" for="inputLabel">알람 이름</label>
+                <input type="text" id="inputLabel" class="field-input" placeholder="예: 아침 출근 기상" />
+
+                <!-- Galaxy Sound Section -->
+                <div class="editor-group">
+                  <div class="editor-toggle-row">
+                    <div>
+                      <div class="setting-label">알람음</div>
+                      <div class="setting-desc">벨소리 및 볼륨 조절</div>
+                    </div>
+                    <button type="button" class="toggle-switch on" id="edSoundToggle" aria-label="알람음 사용"></button>
+                  </div>
+                  <div id="edSoundOptions" style="margin-top: 10px;">
+                    <div class="form-row-2">
+                      <select id="inputRingtone" class="field-select" aria-label="알람 벨소리">
+                        <option value="galaxy-morning">Galaxy Morning</option>
+                        <option value="sharp-pulse">Sharp Pulse</option>
+                        <option value="urgent-siren">Urgent Siren</option>
+                        <option value="soft-chime">Soft Chime</option>
+                      </select>
+                      <button type="button" class="secondary-btn" id="edPreviewToneBtn" style="padding:10px;">미리듣기</button>
+                    </div>
+                    <div class="vol-slider-row">
+                      <span>볼륨</span>
+                      <input type="range" id="inputVolume" class="galaxy-slider" min="10" max="100" step="5" value="85" />
+                      <span id="inputVolumeVal">85%</span>
+                    </div>
+                    <div class="editor-toggle-row" style="margin-top:8px;">
+                      <span style="font-size:12.5px;">점진적으로 볼륨 높이기</span>
+                      <button type="button" class="toggle-switch on" id="edGradualToggle" aria-label="점진적으로 볼륨 높이기"></button>
+                    </div>
+                    <div class="editor-toggle-row" style="margin-top:8px;">
+                      <span style="font-size:12.5px;">시간과 알람 이름 읽어주기 (TTS)</span>
+                      <button type="button" class="toggle-switch on" id="edReadAloudToggle" aria-label="시간과 알람 이름 읽어주기"></button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Galaxy Vibration Section -->
+                <div class="editor-group">
+                  <div class="editor-toggle-row">
+                    <div>
+                      <div class="setting-label">진동</div>
+                      <div class="setting-desc">모바일 기기 진동 패턴 선택</div>
+                    </div>
+                    <button type="button" class="toggle-switch on" id="edVibeToggle" aria-label="진동 사용"></button>
+                  </div>
+                  <div id="edVibeOptions" style="margin-top: 8px;">
+                    <select id="inputVibePattern" class="field-select" aria-label="진동 패턴">
+                      <option value="basic">Basic call (기본)</option>
+                      <option value="heartbeat">Heartbeat (두근두근)</option>
+                      <option value="ticktock">Ticktock (틱톡)</option>
+                      <option value="zigzag">Zigzag (지그재그)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Galaxy Snooze Section -->
+                <div class="editor-group">
+                  <div class="editor-toggle-row">
+                    <div>
+                      <div class="setting-label">다시 울림 (스누즈)</div>
+                      <div class="setting-desc">간격 및 반복 횟수 설정</div>
+                    </div>
+                    <button type="button" class="toggle-switch" id="edSnoozeToggle" aria-label="다시 울림 사용"></button>
+                  </div>
+                  <div id="edSnoozeOptions" class="form-row-2" style="margin-top: 8px; display:none;">
+                    <select id="inputSnoozeInterval" class="field-select" aria-label="다시 울림 간격">
+                      <option value="5">5분</option>
+                      <option value="10">10분</option>
+                      <option value="15">15분</option>
+                      <option value="30">30분</option>
+                    </select>
+                    <select id="inputSnoozeRepeats" class="field-select" aria-label="다시 울림 횟수">
+                      <option value="3">3회</option>
+                      <option value="5">5회</option>
+                      <option value="99">계속</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- WakeSpeak English Voice Quiz Section -->
+                <div class="editor-group wakespeak-group">
+                  <div class="setting-label" style="color: var(--accent-cyan);">WakeSpeak · 영어 음성 퀴즈 미션</div>
+                  <div class="form-row-2">
+                    <div>
+                      <label class="form-label" for="inputCategory">퀴즈 유형</label>
+                      <select id="inputCategory" class="field-select">
+                        <option value="all">전체 랜덤</option>
+                        <option value="daily">일상 회화</option>
+                        <option value="vocab">필수 영단어</option>
+                        <option value="toeic">비즈니스·토익</option>
+                        <option value="math">영어 수학</option>
+                        <option value="trivia">상식 퀴즈</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="form-label" for="inputDifficulty">난이도</label>
+                      <select id="inputDifficulty" class="field-select">
+                        <option value="easy">초급 (Easy)</option>
+                        <option value="medium" selected>중급 (Medium)</option>
+                        <option value="hard">고급 (Hard)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <label class="form-label" for="inputQuizCount">해제에 필요한 문제 수</label>
+                  <select id="inputQuizCount" class="field-select">
+                    <option value="1">1문제</option>
+                    <option value="2">2문제</option>
+                    <option value="3">3문제</option>
+                  </select>
+                </div>
+
+                <div class="sheet-actions">
+                  <button type="button" class="secondary-btn" id="cancelSheetBtn">취소</button>
+                  <button type="submit" class="primary-btn">저장</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- World Clock Add City Bottom Sheet -->
+          <div class="sheet-backdrop" id="citySheetBackdrop" role="dialog" aria-modal="true" aria-label="도시 추가">
+            <div class="bottom-sheet">
+              <div class="sheet-handle"></div>
+              <div class="sheet-title-row">
+                <h2>도시 추가</h2>
+                <button type="button" id="closeCitySheetBtn" class="mini-action-btn" style="font-size:18px;">✕</button>
+              </div>
+              <input type="text" id="citySearchInput" class="field-input" placeholder="도시 또는 국가 검색 (예: 뉴욕, London, Tokyo)" style="margin-bottom:12px;" />
+              <div class="city-picker-list" id="cityPickerList"></div>
+            </div>
+          </div>
+
+          <!-- Timer Preset Add Sheet -->
+          <div class="sheet-backdrop" id="presetSheetBackdrop" role="dialog" aria-modal="true" aria-label="타이머 프리셋 추가">
+            <div class="bottom-sheet compact-sheet">
+              <div class="sheet-handle"></div>
+              <div class="sheet-title-row">
+                <h2>프리셋 타이머 추가</h2>
+                <button type="button" id="closePresetSheetBtn" class="mini-action-btn" style="font-size:18px;">✕</button>
+              </div>
+              <form id="presetForm">
+                <label class="form-label" for="presetNameInput">이름</label>
+                <input type="text" id="presetNameInput" class="field-input" placeholder="예: 마스크팩, 커피 내리기" required />
+                <div class="form-row-3" style="margin-top:8px;">
+                  <div>
+                    <label class="form-label" for="presetH">시간</label>
+                    <input type="number" id="presetH" class="field-input" min="0" max="23" value="0" />
+                  </div>
+                  <div>
+                    <label class="form-label" for="presetM">분</label>
+                    <input type="number" id="presetM" class="field-input" min="0" max="59" value="10" />
+                  </div>
+                  <div>
+                    <label class="form-label" for="presetS">초</label>
+                    <input type="number" id="presetS" class="field-input" min="0" max="59" value="0" />
+                  </div>
+                </div>
+                <div class="sheet-actions">
+                  <button type="button" class="secondary-btn" id="cancelPresetBtn">취소</button>
+                  <button type="submit" class="primary-btn">프리셋 저장</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- Full-Screen Overlay: WakeSpeak Quiz & Stats -->
+          <div class="subpage-overlay" id="quizPageOverlay" role="dialog" aria-modal="true" aria-label="퀴즈 라이브러리 및 통계">
+            <div class="subpage-header">
+              <button type="button" class="header-icon-btn" id="closeQuizPageBtn" aria-label="뒤로">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="15 18 9 12 15 6"/>
+                </svg>
+              </button>
+              <h2>퀴즈·통계</h2>
+              <button type="button" class="header-icon-btn" id="practiceQuizBtn" title="연습 알람 시작" aria-label="연습 알람 시작">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              </button>
+            </div>
+            <div class="subpage-scroll">
+              <div class="stats-hero-card">
+                <div class="ring-wrap">
+                  <svg width="116" height="116" viewBox="0 0 116 116" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="accGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#22C55E" />
+                        <stop offset="100%" stop-color="#38BDF8" />
+                      </linearGradient>
+                    </defs>
+                    <circle cx="58" cy="58" r="48" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="10" />
+                    <circle id="accuracyRingCircle" cx="58" cy="58" r="48" fill="none" stroke="url(#accGrad)" stroke-width="10" stroke-linecap="round" stroke-dasharray="301.59" stroke-dashoffset="18" />
+                  </svg>
+                  <div class="ring-center">
+                    <span class="ring-value" id="statAccuracy">94%</span>
+                    <span class="ring-label">발음 정확도</span>
+                  </div>
+                </div>
+                <div class="stats-stack">
+                  <div>
+                    <div class="stat-item-value" id="statStreak">12일</div>
+                    <div class="stat-item-label">연속 기상 성공</div>
+                  </div>
+                  <div>
+                    <div class="stat-item-value" id="statAvgTime">18초</div>
+                    <div class="stat-item-label">평균 해제 시간</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="glass-card">
+                <div class="card-head">
+                  <h3>주간 기상 퀴즈 기록</h3>
+                  <span id="statWeeklyTotal">이번 주 7회</span>
+                </div>
+                <div class="weekly-chart" id="weeklyChart"></div>
+              </div>
+
+              <div class="category-grid" id="categoryGrid"></div>
+
+              <div class="glass-card">
+                <div class="card-head">
+                  <h3>나만의 영어 퀴즈 추가</h3>
+                  <span id="customCountLabel">0개 등록됨</span>
+                </div>
+                <form id="customQuizForm" class="custom-quiz-form">
+                  <input type="text" id="cqQuestion" class="field-input" placeholder="영어 문제 (예: What color is the sky?)" required />
+                  <input type="text" id="cqAnswer" class="field-input" placeholder="정답 (쉼표로 복수 허용, 예: blue, light blue)" required />
+                  <input type="text" id="cqHint" class="field-input" placeholder="한국어 힌트 (선택)" />
+                  <div class="form-row-2">
+                    <select id="cqCategory" class="field-select" aria-label="퀴즈 카테고리">
+                      <option value="daily">일상 회화</option>
+                      <option value="vocab">필수 영단어</option>
+                      <option value="toeic">비즈니스·토익</option>
+                      <option value="math">영어 수학</option>
+                      <option value="trivia">상식 퀴즈</option>
+                    </select>
+                    <select id="cqDifficulty" class="field-select" aria-label="퀴즈 난이도">
+                      <option value="easy">초급</option>
+                      <option value="medium" selected>중급</option>
+                      <option value="hard">고급</option>
+                    </select>
+                  </div>
+                  <button type="submit" class="primary-btn">커스텀 퀴즈 저장</button>
+                </form>
+                <div class="custom-quiz-list" id="customQuizList"></div>
+              </div>
+
+              <div class="glass-card">
+                <div class="card-head">
+                  <h3>최근 해제 히스토리</h3>
+                  <span id="historyCountLabel">0건</span>
+                </div>
+                <div id="wakeHistoryList"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Full-Screen Overlay: Galaxy Clock Settings -->
+          <div class="subpage-overlay" id="settingsPageOverlay" role="dialog" aria-modal="true" aria-label="시계 설정">
+            <div class="subpage-header">
+              <button type="button" class="header-icon-btn" id="closeSettingsPageBtn" aria-label="뒤로">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="15 18 9 12 15 6"/>
+                </svg>
+              </button>
+              <h2>시계 설정</h2>
+              <span style="width:38px;"></span>
+            </div>
+            <div class="subpage-scroll">
+              <div class="glass-card">
+                <div class="card-head"><h3>일반 시계 설정</h3><span>Galaxy One UI</span></div>
+                <div class="setting-row">
+                  <div>
+                    <div class="setting-label">24시간 형식 사용</div>
+                    <div class="setting-desc">알람·세계시각·타이머 종료 시각에 적용</div>
+                  </div>
+                  <button type="button" class="toggle-switch" id="toggle24h" aria-label="24시간 형식"></button>
+                </div>
+                <div class="setting-row">
+                  <div>
+                    <div class="setting-label">무음·진동 모드에서도 알람 울리기</div>
+                    <div class="setting-desc">갤럭시 시계 기본 동작 (네이티브 앱 지원)</div>
+                  </div>
+                  <button type="button" class="toggle-switch on" id="toggleSilentAlarm" aria-label="무음 모드에서도 알람 울리기"></button>
+                </div>
+                <div class="setting-row">
+                  <div>
+                    <div class="setting-label">예정된 알람 알림</div>
+                    <div class="setting-desc">울리기 30분 전 미리 알림 표시</div>
+                  </div>
+                  <button type="button" class="toggle-switch on" id="toggleUpcomingNotif" aria-label="예정된 알람 알림"></button>
+                </div>
+              </div>
+
+              <div class="glass-card">
+                <div class="card-head">
+                  <h3>음성 판정 민감도</h3>
+                  <span id="sensitivityLabel">보통 (78%)</span>
+                </div>
+                <div class="segmented" id="sensitivitySegmented">
+                  <button type="button" class="seg-btn" data-sens="lenient">관대 (66%)</button>
+                  <button type="button" class="seg-btn active" data-sens="normal">보통 (78%)</button>
+                  <button type="button" class="seg-btn" data-sens="strict">엄격 (90%)</button>
+                </div>
+                <div class="setting-row" style="margin-top: 14px;">
+                  <div>
+                    <div class="setting-label">알람 시작 시 문제 자동 읽어주기</div>
+                    <div class="setting-desc">TTS가 영어로 퀴즈를 읽어줍니다</div>
+                  </div>
+                  <button type="button" class="toggle-switch" id="toggleAutoSpeak" aria-label="문제 자동 읽어주기"></button>
+                </div>
+                <div class="setting-row">
+                  <div>
+                    <div class="setting-label">볼륨 점진 상승 (기본값)</div>
+                    <div class="setting-desc">시간이 지날수록 알람 소리가 커집니다</div>
+                  </div>
+                  <button type="button" class="toggle-switch" id="toggleEscalate" aria-label="볼륨 점진 상승"></button>
+                </div>
+                <div class="setting-row">
+                  <div>
+                    <div class="setting-label">오답 2회 시 자동 힌트 표시</div>
+                    <div class="setting-desc">한국어 뜻과 첫 글자를 자동으로 안내</div>
+                  </div>
+                  <button type="button" class="toggle-switch" id="toggleAutoHint" aria-label="자동 힌트 표시"></button>
+                </div>
+              </div>
+
+              <div class="glass-card">
+                <div class="card-head">
+                  <h3>기본 알람음 / 타이머음</h3>
+                  <span>탭하여 미리듣기</span>
+                </div>
+                <div id="ringtoneList"></div>
+              </div>
+
+              <div class="glass-card">
+                <div class="card-head">
+                  <h3>나노바나나 디자인 시안</h3>
+                  <span>탭하여 확대</span>
+                </div>
+                <div class="design-grid-mobile">
+                  <button type="button" class="design-card-btn" data-design-index="0">
+                    <img src="assets/wakespeak-icon.jpg" alt="앱 아이콘" />
+                    <span>앱 아이콘</span>
+                  </button>
+                  <button type="button" class="design-card-btn" data-design-index="1">
+                    <img src="assets/ui-alarms-screen.jpg" alt="알람 목록 UI" />
+                    <span>알람 목록 UI</span>
+                  </button>
+                  <button type="button" class="design-card-btn" data-design-index="2">
+                    <img src="assets/ui-ringing-screen.jpg" alt="알람 울림 UI" />
+                    <span>알람 울림 UI</span>
+                  </button>
+                  <button type="button" class="design-card-btn" data-design-index="3">
+                    <img src="assets/ui-stats-screen.jpg" alt="퀴즈 통계 UI" />
+                    <span>퀴즈·통계 UI</span>
+                  </button>
+                </div>
+                <button type="button" class="secondary-btn" data-design-index="4" style="width: 100%; margin-top: 10px;">
+                  UX 유저 플로우 보드 전체 보기 →
+                </button>
+              </div>
+
+              <div class="glass-card" id="settingsHolidayCard">
+                <div class="card-head">
+                  <h3>공휴일에는 알람 끄기</h3>
+                  <span id="settingsNextHolidayLabel" style="color:var(--accent-cyan);">대한민국 법정 공휴일</span>
+                </div>
+                <div class="setting-row">
+                  <div>
+                    <div class="setting-label">테스트: 오늘을 공휴일로 시뮬레이션</div>
+                    <div class="setting-desc">켜면 공휴일 제외 알람을 즉시 건너뜁니다</div>
+                  </div>
+                  <button type="button" class="toggle-switch" id="toggleSimHoliday" aria-label="오늘을 공휴일로 시뮬레이션"></button>
+                </div>
+                <div class="holiday-list" id="upcomingHolidayList"></div>
+                <form id="customHolidayForm" class="custom-holiday-form">
+                  <input type="date" id="customHolidayDate" class="field-input" required aria-label="휴일 날짜" />
+                  <input type="text" id="customHolidayName" class="field-input" placeholder="이름 (예: 연차, 창립기념일)" required />
+                  <button type="submit" class="primary-btn" style="padding:10px 12px; width:auto; white-space:nowrap;">추가</button>
+                </form>
+              </div>
+
+              <div class="glass-card" id="settingsSecurityCard">
+                <div class="card-head">
+                  <h3>설치 &amp; 삭제 방지 비밀번호 잠금</h3>
+                  <span id="settingsLockBadge" class="status-badge ok">고정 보호됨</span>
+                </div>
+                <div class="security-info-box">
+                  <strong>무권한 설치 · 비밀번호 변경 불가</strong><br />
+                  설치 시 별도 권한을 요구하지 않으며, 마이크 권한은 음성인식 사용 시점에만 요청합니다. 삭제 방지 비밀번호는 <strong>솔트 적용 SHA-256 해시로 고정</strong>되어 앱 내에서 수정하거나 해제할 수 없습니다.
+                </div>
+                <div class="security-actions-grid" id="securityActionsArea"></div>
+                <p class="security-note">
+                  ⚠️ <strong>Android/갤럭시 OS 보안 안내</strong>: 앱 내 알람·퀴즈·프리셋·휴일·초기화 삭제는 추가 권한 없이 고정 비밀번호로 차단됩니다. 다만 안드로이드 정책상 <strong>OS 자체 앱 삭제(Uninstall)</strong>까지 무권한으로 막을 수는 없으므로, 실제 갤럭시 APK에서는 <strong>Device Admin / Knox·Family Link(MDM)</strong> 또는 <strong>갤럭시 보안 폴더</strong> 연동이 필요합니다.
+                </p>
+              </div>
+
+              <div class="glass-card">
+                <button type="button" class="secondary-btn" id="resetDemoBtn" style="width: 100%; color: #fca5a5;">
+                  데모 데이터 초기화
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Timer Done Overlay -->
+          <div class="timer-done-overlay" id="timerDoneOverlay" role="dialog" aria-modal="true" aria-label="타이머 종료">
+            <div class="ring-pill-alert">
+              <span class="alert-dot"></span>
+              <span>TIMER FINISHED</span>
+            </div>
+            <div class="timer-done-name" id="timerDoneName">타이머</div>
+            <div class="timer-done-clock" id="timerDoneClock">00:00</div>
+            <p style="font-size:13px; color:var(--text-secondary); margin:0 0 28px;">설정한 시간이 모두 종료되었습니다</p>
+            <div style="display:flex; gap:12px; width:100%; max-width:300px;">
+              <button type="button" class="secondary-btn" id="timerDoneAdd1mBtn" style="flex:1;">+1분 다시</button>
+              <button type="button" class="primary-btn" id="timerDoneDismissBtn" style="flex:1.4;">해제</button>
+            </div>
+          </div>
+
+          <!-- HERO: Ringing Alarm & Voice Quiz Mission Overlay -->
+          <div class="ringing-overlay" id="ringingOverlay" role="dialog" aria-modal="true" aria-label="알람 울림 화면">
+            <div class="ring-topbar">
+              <div class="ring-pill-alert">
+                <span class="alert-dot"></span>
+                <span id="ringMissionBadge">ALARM · 1/1</span>
+              </div>
+              <button type="button" class="mute-pill-btn" id="muteAlarmBtn">
+                <span id="muteIcon">🔊</span>
+                <span id="muteLabel">음소거</span>
+              </button>
+            </div>
+
+            <div class="ring-clock-area">
+              <div class="ring-clock" id="ringClockText">06:30</div>
+              <div class="ring-alarm-name" id="ringAlarmName">WakeSpeak · 아침 기상 알람</div>
+              <div class="volume-bar-wrap">
+                <span>볼륨</span>
+                <div class="volume-track"><div class="volume-fill" id="volumeBarFill"></div></div>
+                <span id="ringElapsedText">0초</span>
+              </div>
+            </div>
+
+            <div class="quiz-mission-card" id="quizMissionCard">
+              <div class="quiz-card-meta">
+                <span class="quiz-meta-tag" id="quizCategoryTag">DAILY ENGLISH · MEDIUM</span>
+                <span class="quiz-meta-tag" id="quizAttemptTag" style="color: #cbd5e1;">시도 0회</span>
+              </div>
+              <p class="quiz-question-text" id="quizQuestionText">What is the opposite of 'ancient'?</p>
+              <div class="quiz-utility-row">
+                <button type="button" class="quiz-util-btn" id="listenQuestionBtn">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+                  </svg>
+                  문제 듣기
+                </button>
+                <button type="button" class="quiz-util-btn" id="showHintBtn">힌트 보기</button>
+                <button type="button" class="quiz-util-btn" id="skipQuestionBtn">다른 문제</button>
+              </div>
+              <div class="hint-box" id="quizHintBox" style="display: none;"></div>
+            </div>
+
+            <div class="mic-stage" id="micStage">
+              <div class="mic-orb-wrap" id="micOrbWrap">
+                <span class="pulse-ring"></span>
+                <span class="pulse-ring"></span>
+                <button type="button" class="mic-orb-btn" id="micOrbBtn" aria-label="영어로 정답 말하기">
+                  <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                    <line x1="12" x2="12" y1="19" y2="22"/>
+                  </svg>
+                </button>
+              </div>
+              <div class="waveform" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <div class="transcript-pill" id="transcriptPill">마이크 버튼을 눌러 영어로 정답을 말하세요</div>
+            </div>
+
+            <div class="fallback-box">
+              <form class="fallback-form" id="typedAnswerForm">
+                <input type="text" id="typedAnswerInput" placeholder="직접 영어 입력 (마이크 없는 환경용)" autocomplete="off" />
+                <button type="submit" class="fallback-submit">제출</button>
+              </form>
+              <div class="sim-btns">
+                <button type="button" class="sim-btn correct-sim" id="simCorrectBtn">🎤 모의 정답 발화</button>
+                <button type="button" class="sim-btn wrong-sim" id="simWrongBtn">✕ 모의 오답 테스트</button>
+              </div>
+            </div>
+
+            <div class="emergency-wrap" style="gap: 8px;">
+              <button type="button" class="snooze-ring-btn" id="ringSnoozeBtn" style="display:none;">5분 후 다시 울림</button>
+              <button type="button" class="hold-dismiss-btn" id="holdDismissBtn">
+                <span class="hold-progress-fill" id="holdProgressFill"></span>
+                <span class="label" id="holdDismissLabel">비상 해제: 3초간 길게 누르기</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Success Celebration Overlay -->
+          <div class="success-overlay" id="successOverlay" role="dialog" aria-modal="true" aria-label="알람 해제 완료">
+            <canvas id="confettiCanvas"></canvas>
+            <div class="success-content">
+              <div class="success-badge-icon">
+                <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+              </div>
+              <h2 class="success-title">Good Morning!</h2>
+              <p class="success-sub" id="successSubtitle">영어 발음 정답으로 알람이 해제되었습니다</p>
+
+              <div class="success-metrics">
+                <div class="metric-box">
+                  <div class="metric-val" id="resScore">100%</div>
+                  <div class="metric-lbl">정확도</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-val" id="resElapsed">9초</div>
+                  <div class="metric-lbl">해제 시간</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-val" id="resStreak">+1일</div>
+                  <div class="metric-lbl">연속 성공</div>
+                </div>
+              </div>
+
+              <div class="example-card">
+                <small>Today's English Sentence</small>
+                <p id="resExampleText">Seoul blends ancient palaces with modern skyscrapers.</p>
+              </div>
+
+              <button type="button" class="primary-btn" id="closeSuccessBtn">완료 · 알람 목록으로</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Nano Banana Design Showcase Lightbox -->
+  <div class="lightbox-backdrop" id="designLightbox" role="dialog" aria-modal="true" aria-labelledby="lightboxTitle">
+    <div class="lightbox-dialog">
+      <div class="lightbox-header">
+        <div>
+          <div class="brand-kicker" style="margin-bottom: 2px;">Generated with Nano Banana</div>
+          <h2 id="lightboxTitle">WakeSpeak 디자인 시안</h2>
+        </div>
+        <button type="button" class="lightbox-close" id="closeLightboxBtn" aria-label="닫기">✕</button>
+      </div>
+      <div class="lightbox-tabs" id="lightboxTabs"></div>
+      <div class="lightbox-stage">
+        <img id="lightboxImage" src="assets/wakespeak-icon.jpg" alt="디자인 시안 미리보기" />
+      </div>
+      <p class="lightbox-caption" id="lightboxCaption"></p>
+    </div>
+  </div>
+
+  <!-- Delete Protection: Password Prompt Modal (Fixed Password, Read-Only) -->
+  <div class="sheet-backdrop modal-center-backdrop" id="passwordPromptBackdrop" role="dialog" aria-modal="true" aria-labelledby="pwPromptTitle">
+    <div class="security-modal" id="pwPromptBox">
+      <div class="security-modal-icon">🔒</div>
+      <h3 id="pwPromptTitle">삭제 비밀번호 확인</h3>
+      <p id="pwPromptDesc">보호된 항목을 삭제하려면 고정 비밀번호를 입력하세요.</p>
+      <form id="pwPromptForm">
+        <input type="password" id="pwPromptInput" class="field-input" placeholder="비밀번호 입력" autocomplete="current-password" required />
+        <div class="pw-error-text" id="pwPromptError"></div>
+        <div class="sheet-actions" style="margin-top: 12px;">
+          <button type="button" class="secondary-btn" id="pwPromptCancelBtn">취소</button>
+          <button type="submit" class="primary-btn">확인</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/quizzes.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/speech.js"></script>
+  <script src="js/worldclock.js"></script>
+  <script src="js/holidays.js"></script>
+  <script src="js/security.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

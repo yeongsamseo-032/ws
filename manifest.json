@@ -1,0 +1,19 @@
+{
+  "name": "WakeSpeak — 영어 음성 퀴즈 알람",
+  "short_name": "WakeSpeak",
+  "description": "영어로 퀴즈 정답을 말해야 알람이 꺼지는 갤럭시 스마트폰용 음성 퀴즈 알람 시연 앱",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070B18",
+  "theme_color": "#070B18",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "assets/wakespeak-icon.jpg",
+      "sizes": "1024x1024",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
