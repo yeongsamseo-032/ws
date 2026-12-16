@@ -176,6 +176,9 @@
   let converterOffsetMin = 0;
   let triggeredAlarmKeys = new Set();
   const appStartedAt = Date.now();
+  let lastGlobalTickMs = 0;
+  let tickWorker = null;
+  let missionSeq = 0;
   let titleFlashTimer = null;
   const DEFAULT_DOC_TITLE = document.title;
   let wakeLockSentinel = null;
@@ -287,8 +290,32 @@
       if (!raw) return createDefaultState();
       const parsed = JSON.parse(raw);
       const def = createDefaultState();
+      const seenIds = new Set();
       const mergedAlarms = Array.isArray(parsed.alarms)
-        ? parsed.alarms.map((a) => Object.assign({}, def.alarms[0], a, { id: a.id || `alarm-${Date.now()}` }))
+        ? parsed.alarms.map((a, idx) => {
+            const safeSrc = a && typeof a === 'object' ? a : {};
+            let baseId = safeSrc.id ? String(safeSrc.id) : `alarm-${idx}-${Date.now()}`;
+            while (seenIds.has(baseId)) {
+              baseId = `${baseId}-${idx}`;
+            }
+            seenIds.add(baseId);
+            const rawHour = Number(safeSrc.hour);
+            const rawMinute = Number(safeSrc.minute);
+            const safeDays = Array.isArray(safeSrc.days)
+              ? safeSrc.days
+                  .map((d) => Number(d))
+                  .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+              : [];
+            return Object.assign({}, def.alarms[0], safeSrc, {
+              id: baseId,
+              hour: Number.isFinite(rawHour) ? ((Math.floor(rawHour) % 24) + 24) % 24 : def.alarms[0].hour,
+              minute: Number.isFinite(rawMinute) ? ((Math.floor(rawMinute) % 60) + 60) % 60 : def.alarms[0].minute,
+              days: safeDays,
+              onceDate: typeof safeSrc.onceDate === 'string' ? safeSrc.onceDate : '',
+              skipHolidays: typeof safeSrc.skipHolidays === 'boolean' ? safeSrc.skipHolidays : true,
+              enabled: Boolean(safeSrc.enabled)
+            });
+          })
         : def.alarms;
       return {
         alarms: mergedAlarms,
@@ -505,6 +532,34 @@
     return track && track.blob ? track.blob : null;
   }
 
+  async function getToneBlobWithTimeout(toneId, timeoutMs) {
+    if (!MDB || !String(toneId || '').startsWith('custom:')) return null;
+    const ms = Math.max(300, Number(timeoutMs) || 1200);
+    return Promise.race([
+      getToneBlob(toneId).catch(() => null),
+      new Promise((resolve) => setTimeout(() => resolve(null), ms))
+    ]);
+  }
+
+  function requestNotificationPermissionOnGesture() {
+    if (!('Notification' in window) || Notification.permission !== 'default') return;
+    try {
+      const res = Notification.requestPermission();
+      if (res && typeof res.catch === 'function') res.catch(() => {});
+    } catch (_e) {
+      // Ignore notification permission errors
+    }
+  }
+
+  function getMinuteKey(date) {
+    return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}-${pad2(date.getHours())}-${pad2(date.getMinutes())}`;
+  }
+
+  function getTodayIsoDate(date) {
+    const d = date || new Date();
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  }
+
   function renderDeviceMusicList() {
     const box = document.getElementById('deviceMusicList');
     if (!box) return;
@@ -677,7 +732,11 @@
     }
 
     const todayHol = H.getHolidayInfo(now, state.customHolidays, state.settings.simulateHolidayToday);
-    if (draftAlarm.skipHolidays && todayHol.isHoliday && !isToday) {
+    const sameMinuteToday = hour24 === now.getHours() && minute === now.getMinutes() && !isToday;
+    if (sameMinuteToday) {
+      el.textContent = `⚠️ 이미 지난 시각 → ${dayPrefix} ${timeLabel} (${rel}, 지금 테스트하려면 +1분)`;
+      el.className = 'editor-next-preview warn';
+    } else if (draftAlarm.skipHolidays && todayHol.isHoliday && !isToday) {
       el.textContent = `⚠️ 오늘(${todayHol.name})은 건너뜀 → ${dayPrefix} ${timeLabel} (${rel})`;
       el.className = 'editor-next-preview warn';
     } else {
@@ -1379,7 +1438,12 @@
 
   /* ---------- Ringing Alarm Mission Controller ---------- */
   async function startAlarmMission(alarmConfig, fromSnooze) {
-    A.ensureContext();
+    const mySeq = ++missionSeq;
+    try {
+      A.ensureContext();
+    } catch (_e) {
+      // Ignore context initialization errors
+    }
     const fallbackAlarm = state.alarms.find((a) => a.enabled) || state.alarms[0] || {
       hour: new Date().getHours(),
       minute: new Date().getMinutes(),
@@ -1403,12 +1467,7 @@
     const count = Math.max(1, Math.min(3, Number(alarm.quizCount) || 1));
     const questions = Q.pickQuestions(state.customQuizzes, alarm.category, alarm.difficulty, count);
     const chosenTone = alarm.ringtone || state.settings.defaultRingtone;
-    let customBlob = null;
-    try {
-      customBlob = alarm.soundEnabled !== false ? await getToneBlob(chosenTone) : null;
-    } catch (_e) {
-      customBlob = null;
-    }
+    const isCustomTone = alarm.soundEnabled !== false && String(chosenTone || '').startsWith('custom:');
 
     stopListening();
     A.stopSpeaking();
@@ -1418,6 +1477,7 @@
       document.getElementById('snoozeBanner').style.display = 'none';
     }
 
+    const prevSnoozeCount = fromSnooze ? mission.snoozeUsedCount + 1 : 0;
     mission = {
       active: true,
       alarm,
@@ -1430,87 +1490,109 @@
       recognizer: null,
       isListening: false,
       hintShown: false,
-      lastExample: questions[0].example || '',
+      lastExample: questions[0] ? questions[0].example || '' : '',
       transitioning: false,
-      snoozeUsedCount: fromSnooze ? mission.snoozeUsedCount + 1 : 0,
+      snoozeUsedCount: prevSnoozeCount,
       chosenTone,
-      customBlob
+      customBlob: null
     };
 
-    const unlockBtn = document.getElementById('unlockAudioBanner');
-    if (unlockBtn) unlockBtn.style.display = 'none';
+    try {
+      const unlockBtn = document.getElementById('unlockAudioBanner');
+      if (unlockBtn) unlockBtn.style.display = 'none';
 
-    A.setMuted(alarm.soundEnabled === false);
-    updateMuteButton();
-    if (alarm.soundEnabled !== false) {
-      A.startAlarm(
-        chosenTone,
-        true,
-        alarm.vibrateEnabled ? alarm.vibratePattern || 'basic' : 'off',
-        customBlob,
-        () => {
-          if (mission.active && unlockBtn) {
-            unlockBtn.style.display = 'inline-block';
-          }
+      A.setMuted(alarm.soundEnabled === false);
+      updateMuteButton();
+
+      const onAudioBlocked = () => {
+        if (mission.active && mySeq === missionSeq && unlockBtn) {
+          unlockBtn.style.display = 'inline-block';
         }
-      );
-    } else if (alarm.vibrateEnabled) {
-      A.startVibration(alarm.vibratePattern || 'basic');
-    }
+      };
 
-    startTitleFlash(alarm.label || 'WakeSpeak');
-    requestScreenWakeLock();
+      const vibePattern = alarm.vibrateEnabled ? alarm.vibratePattern || 'basic' : 'off';
 
-    if ('Notification' in window && Notification.permission === 'granted') {
-      try {
-        new Notification(`WakeSpeak 알람 · ${alarm.label || '영어 퀴즈 알람'}`, {
-          body: '영어로 퀴즈 정답을 말해 알람을 해제하세요!',
-          icon: 'assets/wakespeak-icon.jpg',
-          requireInteraction: true
-        });
-      } catch (_e) {
-        // Ignore notification error
+      // Show UI and start vibration immediately so IndexedDB latency can never swallow an alarm
+      startTitleFlash(alarm.label || 'WakeSpeak');
+      requestScreenWakeLock();
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification(`WakeSpeak 알람 · ${alarm.label || '영어 퀴즈 알람'}`, {
+            body: '영어로 퀴즈 정답을 말해 알람을 해제하세요!',
+            icon: 'assets/wakespeak-icon.jpg',
+            requireInteraction: true
+          });
+        } catch (_e) {
+          // Ignore notification error
+        }
       }
-    }
 
-    const now = new Date();
-    const fmt = formatClockTime(now.getHours(), now.getMinutes());
-    document.getElementById('ringClockText').textContent = fmt.time;
-    const toneName = alarm.soundEnabled === false ? '무음' : resolveToneLabel(chosenTone);
-    document.getElementById('ringAlarmName').textContent = `WakeSpeak · ${alarm.label || '영어 퀴즈 알람'} (${toneName})`;
-    document.getElementById('volumeBarFill').style.width = alarm.soundEnabled === false ? '0%' : '100%';
+      const now = new Date();
+      const fmt = formatClockTime(now.getHours(), now.getMinutes());
+      document.getElementById('ringClockText').textContent = fmt.time;
+      const toneName = alarm.soundEnabled === false ? '무음' : resolveToneLabel(chosenTone);
+      document.getElementById('ringAlarmName').textContent = `WakeSpeak · ${alarm.label || '영어 퀴즈 알람'} (${toneName})`;
+      document.getElementById('volumeBarFill').style.width = alarm.soundEnabled === false ? '0%' : '100%';
 
-    const snoozeBtn = document.getElementById('ringSnoozeBtn');
-    const maxRepeats = Number(alarm.snoozeRepeats) || 3;
-    if (alarm.snoozeEnabled && mission.snoozeUsedCount < maxRepeats) {
-      snoozeBtn.style.display = 'inline-flex';
-      snoozeBtn.textContent = `${alarm.snoozeInterval || 5}분 후 다시 울림`;
-    } else {
-      snoozeBtn.style.display = 'none';
-    }
+      const snoozeBtn = document.getElementById('ringSnoozeBtn');
+      const maxRepeats = Number(alarm.snoozeRepeats) || 3;
+      if (alarm.snoozeEnabled && mission.snoozeUsedCount < maxRepeats) {
+        snoozeBtn.style.display = 'inline-flex';
+        snoozeBtn.textContent = `${alarm.snoozeInterval || 5}분 후 다시 울림`;
+      } else {
+        snoozeBtn.style.display = 'none';
+      }
 
-    document.getElementById('quizPageOverlay').classList.remove('open');
-    document.getElementById('settingsPageOverlay').classList.remove('open');
-    document.getElementById('ringingOverlay').classList.add('open');
+      document.getElementById('quizPageOverlay').classList.remove('open');
+      document.getElementById('settingsPageOverlay').classList.remove('open');
+      document.getElementById('ringingOverlay').classList.add('open');
 
-    renderCurrentMissionQuestion();
+      renderCurrentMissionQuestion();
 
-    if (mission.timerId) clearInterval(mission.timerId);
-    mission.timerId = setInterval(() => {
-      if (!mission.active) return;
-      const elapsed = Math.floor((Date.now() - mission.startedAt) / 1000);
-      document.getElementById('ringElapsedText').textContent = `${elapsed}초`;
-      const fill = document.getElementById('volumeBarFill');
-      if (fill) fill.style.width = `${Math.max(20, A.getVolumeLevel())}%`;
-    }, 300);
-
-    if (alarm.readAloud !== false && state.settings.autoSpeak) {
-      setTimeout(() => {
+      if (mission.timerId) clearInterval(mission.timerId);
+      mission.timerId = setInterval(() => {
         if (!mission.active) return;
-        const q = mission.questions[mission.currentIndex];
-        const intro = `Alarm ${pad2(now.getHours())}:${pad2(now.getMinutes())}. ${q.question}`;
-        A.speakQuestion(intro);
-      }, 450);
+        const elapsed = Math.floor((Date.now() - mission.startedAt) / 1000);
+        document.getElementById('ringElapsedText').textContent = `${elapsed}초`;
+        const fill = document.getElementById('volumeBarFill');
+        if (fill) fill.style.width = `${Math.max(20, A.getVolumeLevel())}%`;
+        if (unlockBtn && unlockBtn.style.display !== 'none' && !A.isAudioBlocked() && A.getAudioState() === 'running') {
+          unlockBtn.style.display = 'none';
+        }
+      }, 300);
+
+      if (alarm.soundEnabled !== false) {
+        if (isCustomTone) {
+          if (vibePattern !== 'off') A.startVibration(vibePattern);
+          const customBlob = await getToneBlobWithTimeout(chosenTone, 1200);
+          if (!mission.active || mySeq !== missionSeq) return;
+          mission.customBlob = customBlob;
+          const fallbackTone = customBlob ? chosenTone : 'galaxy-morning';
+          A.startAlarm(fallbackTone, true, vibePattern, customBlob, onAudioBlocked);
+        } else {
+          A.startAlarm(chosenTone, true, vibePattern, null, onAudioBlocked);
+        }
+      } else if (vibePattern !== 'off') {
+        A.startVibration(vibePattern);
+      }
+
+      if (alarm.readAloud !== false && state.settings.autoSpeak) {
+        setTimeout(() => {
+          if (!mission.active || mySeq !== missionSeq) return;
+          const q = mission.questions[mission.currentIndex];
+          if (!q) return;
+          const intro = `Alarm ${pad2(now.getHours())}:${pad2(now.getMinutes())}. ${q.question}`;
+          A.speakQuestion(intro);
+        }, 450);
+      }
+    } catch (err) {
+      mission.active = false;
+      if (mission.timerId) {
+        clearInterval(mission.timerId);
+        mission.timerId = null;
+      }
+      throw err;
     }
   }
 
@@ -1877,42 +1959,64 @@
 
   /* ---------- Global 1s Tick (with Background Throttling Catch-Up) ---------- */
   function isAlarmDueAtMinute(alarm, candidateDate) {
-    if (!alarm.enabled) return false;
-    if (alarm.hour !== candidateDate.getHours() || alarm.minute !== candidateDate.getMinutes()) return false;
+    if (!alarm || !alarm.enabled) return false;
+    const h = Number(alarm.hour);
+    const m = Number(alarm.minute);
+    if (!Number.isFinite(h) || !Number.isFinite(m)) return false;
+    if (h !== candidateDate.getHours() || m !== candidateDate.getMinutes()) return false;
     const hol = H.getHolidayInfo(candidateDate, state.customHolidays, state.settings.simulateHolidayToday);
     if (alarm.skipHolidays && hol.isHoliday) return false;
-    if (!alarm.days || alarm.days.length === 0) {
+    const days = Array.isArray(alarm.days) ? alarm.days.map(Number) : [];
+    if (days.length === 0) {
       const iso = `${candidateDate.getFullYear()}-${pad2(candidateDate.getMonth() + 1)}-${pad2(candidateDate.getDate())}`;
       return !alarm.onceDate || alarm.onceDate === iso;
     }
-    return alarm.days.includes(candidateDate.getDay());
+    return days.includes(candidateDate.getDay());
   }
 
-  function tickGlobalClock() {
-    const now = new Date();
-    const fmt = formatClockTime(now.getHours(), now.getMinutes());
-    document.getElementById('statusClock').textContent = state.settings.use24h ? fmt.time : `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
-    if (mission.active) document.getElementById('ringClockText').textContent = fmt.time;
+  function tickGlobalClock(force) {
+    const nowMs = Date.now();
+    if (!force && nowMs - lastGlobalTickMs < 600) return;
+    lastGlobalTickMs = nowMs;
 
-    updateNextAlarmCountdown();
-    updateSnoozeBanner();
-    tickTimers();
+    const now = new Date(nowMs);
+    try {
+      const fmt = formatClockTime(now.getHours(), now.getMinutes());
+      const statusClock = document.getElementById('statusClock');
+      if (statusClock) {
+        statusClock.textContent = state.settings.use24h ? fmt.time : `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+      }
+      if (mission.active) {
+        const ringClock = document.getElementById('ringClockText');
+        if (ringClock) ringClock.textContent = fmt.time;
+      }
+    } catch (_e) {
+      // Never block alarm checks on clock display errors
+    }
 
-    if (document.getElementById('tab-world').classList.contains('active')) {
-      renderWorldClock();
+    try { updateNextAlarmCountdown(); } catch (_e) { /* keep scheduler alive */ }
+    try { updateSnoozeBanner(); } catch (_e) { /* keep scheduler alive */ }
+    try { tickTimers(); } catch (_e) { /* keep scheduler alive */ }
+
+    try {
+      if (document.getElementById('tab-world').classList.contains('active')) {
+        renderWorldClock();
+      }
+    } catch (_e) {
+      // Keep scheduler alive
     }
 
     if (mission.active) return;
 
-    // Check current minute and up to 10 missed minutes (ONLY for minutes at/after appStartedAt - 60s)
-    // This completely fixes missed alarms caused by browser timer throttling or non-:00 seconds!
-    const windowStart = Math.max(appStartedAt - 59000, now.getTime() - 10 * 60000);
-    for (let backMin = 0; backMin <= 10; backMin++) {
+    // Check current minute and up to 60 missed minutes (ONLY for minutes at/after appStartedAt - 59s)
+    // so background tab throttling or short sleep never silently drops an alarm.
+    const windowStart = Math.max(appStartedAt - 59000, now.getTime() - 60 * 60000);
+    for (let backMin = 0; backMin <= 60; backMin++) {
       const probe = new Date(now.getTime() - backMin * 60000);
       probe.setSeconds(0, 0);
       if (backMin > 0 && probe.getTime() < windowStart) continue;
 
-      const minPrefix = `${probe.getFullYear()}-${pad2(probe.getMonth() + 1)}-${pad2(probe.getDate())}-${pad2(probe.getHours())}-${pad2(probe.getMinutes())}`;
+      const minPrefix = getMinuteKey(probe);
       const match = state.alarms.find((alarm) => {
         const key = `${minPrefix}:${alarm.id}`;
         if (triggeredAlarmKeys.has(key)) return false;
@@ -1921,16 +2025,25 @@
 
       if (match) {
         const fireKey = `${minPrefix}:${match.id}`;
+        const wasEnabled = match.enabled;
+        const isOneTime = !Array.isArray(match.days) || match.days.length === 0;
         triggeredAlarmKeys.add(fireKey);
-        if (triggeredAlarmKeys.size > 200) {
-          triggeredAlarmKeys = new Set(Array.from(triggeredAlarmKeys).slice(-100));
+        if (triggeredAlarmKeys.size > 400) {
+          triggeredAlarmKeys = new Set(Array.from(triggeredAlarmKeys).slice(-200));
         }
-        if (!match.days || match.days.length === 0) {
+        if (isOneTime) {
           match.enabled = false;
           saveState();
           renderAlarms();
         }
-        startAlarmMission(match, false);
+        startAlarmMission(match, false).catch(() => {
+          triggeredAlarmKeys.delete(fireKey);
+          if (isOneTime && wasEnabled) {
+            match.enabled = true;
+            saveState();
+            renderAlarms();
+          }
+        });
         break;
       }
     }
@@ -2025,8 +2138,15 @@
       if (action === 'toggle') {
         e.stopPropagation();
         alarm.enabled = !alarm.enabled;
+        let clearedPastDate = false;
         if (alarm.enabled) {
           A.unlockAudio();
+          requestNotificationPermissionOnGesture();
+          requestScreenWakeLock();
+          if ((!alarm.days || alarm.days.length === 0) && alarm.onceDate && alarm.onceDate < getTodayIsoDate(new Date())) {
+            alarm.onceDate = '';
+            clearedPastDate = true;
+          }
           // Clear any previous trigger mark for this alarm so re-enabling fires properly
           triggeredAlarmKeys.forEach((k) => {
             if (k.endsWith(`:${alarm.id}`)) triggeredAlarmKeys.delete(k);
@@ -2034,7 +2154,15 @@
         }
         saveState();
         renderAlarms();
-        showToast(alarm.enabled ? `${pad2(alarm.hour)}:${pad2(alarm.minute)} 알람을 켰습니다.` : '알람을 껐습니다.');
+        if (alarm.enabled) {
+          showToast(
+            clearedPastDate
+              ? `${pad2(alarm.hour)}:${pad2(alarm.minute)} 지난 날짜를 해제하고 알람을 켰습니다.`
+              : `${pad2(alarm.hour)}:${pad2(alarm.minute)} 알람을 켰습니다.`
+          );
+        } else {
+          showToast('알람을 껐습니다.');
+        }
       } else if (action === 'edit') {
         openAlarmSheet(alarm);
       } else if (action === 'duplicate') {
@@ -2065,6 +2193,15 @@
     });
     document.querySelectorAll('.ampm-pill-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const hourInput = document.getElementById('inputHour');
+        const parsed = parseInt(hourInput.value, 10);
+        if (!Number.isNaN(parsed)) {
+          if (parsed === 0 && btn.dataset.ampm === 'PM') {
+            hourInput.value = '12';
+          } else if (parsed >= 13 && parsed <= 23) {
+            hourInput.value = pad2(parsed - 12);
+          }
+        }
         editorDraft.ampm = btn.dataset.ampm;
         renderEditorState();
       });
@@ -2075,10 +2212,24 @@
         const delta = Number(btn.dataset.delta);
         const input = document.getElementById(isHour ? 'inputHour' : 'inputMinute');
         if (isHour) {
-          let val = (parseInt(input.value, 10) || 12) + delta;
+          const parsed = parseInt(input.value, 10);
+          let curH12 = 12;
+          if (!Number.isNaN(parsed)) {
+            if (parsed === 0) {
+              curH12 = 12;
+              editorDraft.ampm = 'AM';
+            } else if (parsed >= 13 && parsed <= 23) {
+              curH12 = parsed - 12;
+              editorDraft.ampm = 'PM';
+            } else {
+              curH12 = Math.max(1, Math.min(12, parsed));
+            }
+          }
+          let val = curH12 + delta;
           if (val > 12) val = 1;
           if (val < 1) val = 12;
           input.value = pad2(val);
+          document.querySelectorAll('.ampm-pill-btn').forEach((b) => b.classList.toggle('active', b.dataset.ampm === editorDraft.ampm));
         } else {
           const val = (parseInt(input.value, 10) || 0) + delta;
           input.value = pad2(((val % 60) + 60) % 60);
@@ -2204,6 +2355,7 @@
     document.getElementById('alarmForm').addEventListener('submit', (e) => {
       e.preventDefault();
       A.unlockAudio();
+      requestNotificationPermissionOnGesture();
       requestScreenWakeLock();
       const hour24 = resolveEditorHour24();
       const minute = Math.max(0, Math.min(59, parseInt(document.getElementById('inputMinute').value, 10) || 0));
@@ -2237,6 +2389,13 @@
         if (k.endsWith(`:${payload.id}`)) triggeredAlarmKeys.delete(k);
       });
 
+      // Keep actual firing behavior aligned with editorNextPreview/toast when saved during the same minute
+      const now = new Date();
+      const savedDuringSameMinute = payload.hour === now.getHours() && payload.minute === now.getMinutes();
+      if (savedDuringSameMinute) {
+        triggeredAlarmKeys.add(`${getMinuteKey(now)}:${payload.id}`);
+      }
+
       if (editingAlarmId) {
         state.alarms = state.alarms.map((a) => (a.id === editingAlarmId ? payload : a));
       } else {
@@ -2250,13 +2409,22 @@
       const fmt = formatClockTime(hour24, minute);
       const tLabel = fmt.ampm ? `${fmt.ampm === 'AM' ? '오전' : '오후'} ${fmt.time}` : fmt.time;
       if (diffMs === null) {
-        showToast(`${tLabel} 저장됨 (날짜·요일 조건을 확인하세요)`);
+        showToast(`⚠️ ${tLabel} 저장됨 (지정 날짜·공휴일 조건을 확인하세요)`);
       } else {
         const minLeft = Math.max(1, Math.ceil(diffMs / 60000));
-        const hLeft = Math.floor(minLeft / 60);
+        const dLeft = Math.floor(minLeft / 1440);
+        const hLeft = Math.floor((minLeft % 1440) / 60);
         const mLeft = minLeft % 60;
-        const leftStr = hLeft > 0 ? `${hLeft}시간 ${mLeft}분 후` : `${mLeft}분 후`;
-        showToast(`${tLabel} 알람 저장 (${leftStr} 울림)`);
+        const parts = [];
+        if (dLeft > 0) parts.push(`${dLeft}일`);
+        if (hLeft > 0) parts.push(`${hLeft}시간`);
+        if (mLeft > 0 || parts.length === 0) parts.push(`${mLeft}분`);
+        const leftStr = `${parts.join(' ')} 후`;
+        showToast(
+          savedDuringSameMinute
+            ? `${tLabel} 저장됨 (이미 지난 시각 → ${leftStr} 울림)`
+            : `${tLabel} 알람 저장 (${leftStr} 울림)`
+        );
       }
     });
 
@@ -2731,12 +2899,42 @@
     });
   }
 
+  function startBackgroundTickWorker() {
+    if (tickWorker || typeof Worker === 'undefined' || typeof Blob === 'undefined') return;
+    try {
+      const code = 'setInterval(function(){ postMessage("tick"); }, 1000);';
+      const url = URL.createObjectURL(new Blob([code], { type: 'application/javascript' }));
+      tickWorker = new Worker(url);
+      tickWorker.onmessage = () => tickGlobalClock(false);
+      tickWorker.onerror = () => {
+        try { tickWorker.terminate(); } catch (_e) { /* ignore */ }
+        tickWorker = null;
+      };
+      setTimeout(() => {
+        try { URL.revokeObjectURL(url); } catch (_e) { /* ignore */ }
+      }, 1000);
+    } catch (_e) {
+      tickWorker = null;
+    }
+  }
+
   function registerServiceWorker() {
     if (
       'serviceWorker' in navigator &&
       (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')
     ) {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || reloading) return;
+        const sheetOpen = document.getElementById('alarmSheetBackdrop').classList.contains('open');
+        if (mission.active || sheetOpen) return;
+        reloading = true;
+        location.reload();
+      });
+      navigator.serviceWorker.register('sw.js').then((reg) => {
+        reg.update().catch(() => {});
+      }).catch(() => {});
     }
   }
 
@@ -2751,22 +2949,38 @@
     updateEngineBadges();
     bindEvents();
     refreshDeviceTracks();
-    tickGlobalClock();
-    setInterval(tickGlobalClock, 1000);
-    // Unlock audio silently on first user interaction so future automatic alarms play cleanly
-    const unlockOnce = () => {
-      A.unlockAudio();
-      requestScreenWakeLock();
+    tickGlobalClock(true);
+    setInterval(() => tickGlobalClock(false), 1000);
+    startBackgroundTickWorker();
+
+    // Keep audio unlocked and wake lock active whenever the user interacts again
+    const unlockOnInteraction = () => {
+      if (A.getAudioState() !== 'running') {
+        A.unlockAudio();
+      }
+      if (state.alarms.some((a) => a.enabled)) {
+        requestScreenWakeLock();
+      }
     };
-    document.addEventListener('pointerdown', unlockOnce, { once: true, passive: true });
-    document.addEventListener('keydown', unlockOnce, { once: true, passive: true });
+    document.addEventListener('pointerdown', unlockOnInteraction, { passive: true });
+    document.addEventListener('keydown', unlockOnInteraction, { passive: true });
+
+    window.addEventListener('storage', (e) => {
+      if (e.key !== STORAGE_KEY) return;
+      state = loadState();
+      renderAlarms();
+      renderWorldClock();
+      renderSettings();
+      tickGlobalClock(true);
+    });
+
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
-        tickGlobalClock();
+        tickGlobalClock(true);
         if (state.alarms.some((a) => a.enabled)) requestScreenWakeLock();
       }
     });
-    window.addEventListener('focus', tickGlobalClock);
+    window.addEventListener('focus', () => tickGlobalClock(true));
     registerServiceWorker();
   }
 

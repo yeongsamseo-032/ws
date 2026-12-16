@@ -38,13 +38,17 @@
   let forceMaxVolume = true;
   let currentVolume = 1.0;
 
+  function isContextBlockedState(ctx) {
+    return Boolean(ctx && (ctx.state === 'suspended' || ctx.state === 'interrupted'));
+  }
+
   function ensureContext() {
     const Ctx = global.AudioContext || global.webkitAudioContext;
     if (!Ctx) return null;
     if (!audioCtx) {
       audioCtx = new Ctx();
     }
-    if (audioCtx.state === 'suspended') {
+    if (isContextBlockedState(audioCtx)) {
       audioCtx.resume().catch(() => {});
     }
     if (!masterChain) {
@@ -90,6 +94,9 @@
   function unlockAudio() {
     const ctx = ensureContext();
     if (!ctx) return;
+    if (isContextBlockedState(ctx)) {
+      ctx.resume().catch(() => {});
+    }
     try {
       const buf = ctx.createBuffer(1, 1, 22050);
       const src = ctx.createBufferSource();
@@ -99,6 +106,9 @@
     } catch (_e) {
       // Ignore
     }
+    if (isPlaying && !isMuted && customAudioEl && customAudioEl.paused) {
+      customAudioEl.play().catch(() => {});
+    }
   }
 
   function getAudioState() {
@@ -107,7 +117,7 @@
   }
 
   function isAudioBlocked() {
-    return Boolean(audioCtx && audioCtx.state === 'suspended');
+    return isContextBlockedState(audioCtx);
   }
 
   function getOutputGainLevel() {
@@ -232,7 +242,9 @@
     el.muted = isMuted;
     customAudioEl = el;
 
-    if (ctx && masterChain) {
+    // Only route through Web Audio boost graph when AudioContext is actively running;
+    // routing through a suspended/interrupted context silences HTMLAudio even when play() resolves.
+    if (ctx && ctx.state === 'running' && masterChain) {
       try {
         const srcNode = ctx.createMediaElementSource(el);
         const boost = ctx.createGain();
@@ -280,6 +292,17 @@
     stepIndex = 0;
     startTimeMs = Date.now();
 
+    const scheduleBlockedCheck = () => {
+      if (isContextBlockedState(audioCtx)) {
+        audioCtx.resume().catch(() => {});
+        global.setTimeout(() => {
+          if (isPlaying && !isMuted && isContextBlockedState(audioCtx) && typeof onBlocked === 'function') {
+            onBlocked('autoplay-blocked');
+          }
+        }, 350);
+      }
+    };
+
     if (customBlob) {
       startCustomBlobLoop(customBlob, forceMaxVolume).catch((err) => {
         if (!isPlaying) return;
@@ -289,17 +312,11 @@
         }
         cleanupCustomAudio();
         startSynthLoop(toneId || 'galaxy-morning');
+        scheduleBlockedCheck();
       });
     } else {
       startSynthLoop(toneId || 'galaxy-morning');
-      if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume().catch(() => {});
-        global.setTimeout(() => {
-          if (isPlaying && !isMuted && audioCtx && audioCtx.state === 'suspended' && typeof onBlocked === 'function') {
-            onBlocked('autoplay-blocked');
-          }
-        }, 350);
-      }
+      scheduleBlockedCheck();
     }
 
     if (vibratePattern && vibratePattern !== 'off') {
