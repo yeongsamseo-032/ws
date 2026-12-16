@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wakespeak-demo-v5';
+const CACHE_NAME = 'wakespeak-demo-v6';
 const CORE_ASSETS = [
   './',
   './index.html',

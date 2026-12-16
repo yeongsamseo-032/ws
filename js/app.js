@@ -174,7 +174,11 @@
   let musicPickerContext = 'settings'; // 'editor' | 'settings'
   let pendingUninstallAction = null;
   let converterOffsetMin = 0;
-  let lastTriggeredMinuteKey = '';
+  let triggeredAlarmKeys = new Set();
+  const appStartedAt = Date.now();
+  let titleFlashTimer = null;
+  const DEFAULT_DOC_TITLE = document.title;
+  let wakeLockSentinel = null;
   let toastTimer = null;
 
   // Active snooze state
@@ -605,6 +609,83 @@
     updateNextAlarmCountdown();
   }
 
+  function resolveEditorHour24() {
+    const raw = document.getElementById('inputHour').value.trim();
+    if (raw === '') return editorDraft.ampm === 'PM' ? 12 : 0;
+    const parsed = parseInt(raw, 10);
+    if (Number.isNaN(parsed)) return editorDraft.ampm === 'PM' ? 12 : 0;
+    if (parsed === 0) return 0;
+    if (parsed >= 13 && parsed <= 23) return parsed;
+    const h12 = Math.max(1, Math.min(12, parsed));
+    return editorDraft.ampm === 'PM' ? (h12 === 12 ? 12 : h12 + 12) : (h12 === 12 ? 0 : h12);
+  }
+
+  function updateEditorPreview() {
+    const el = document.getElementById('editorNextPreview');
+    if (!el) return;
+    const hour24 = resolveEditorHour24();
+    const minute = Math.max(0, Math.min(59, parseInt(document.getElementById('inputMinute').value, 10) || 0));
+    const draftAlarm = {
+      hour: hour24,
+      minute,
+      days: editorDraft.days.slice(),
+      onceDate: editorDraft.days.length === 0 ? document.getElementById('inputOnceDate').value : '',
+      skipHolidays: editorDraft.skipHolidays
+    };
+    const diffMs = getNextAlarmDiffMs(draftAlarm);
+    const fmt = formatClockTime(hour24, minute);
+    const timeLabel = fmt.ampm ? `${fmt.ampm === 'AM' ? '오전' : '오후'} ${fmt.time}` : fmt.time;
+
+    if (diffMs === null) {
+      el.textContent = '⚠️ 선택한 날짜·조건으로는 울릴 시각이 없습니다 (날짜를 확인하세요)';
+      el.className = 'editor-next-preview warn';
+      return;
+    }
+
+    const targetDate = new Date(Date.now() + diffMs);
+    const now = new Date();
+    const isToday =
+      targetDate.getFullYear() === now.getFullYear() &&
+      targetDate.getMonth() === now.getMonth() &&
+      targetDate.getDate() === now.getDate();
+    const tomorrow = new Date(now);
+    tomorrow.setDate(now.getDate() + 1);
+    const isTomorrow =
+      targetDate.getFullYear() === tomorrow.getFullYear() &&
+      targetDate.getMonth() === tomorrow.getMonth() &&
+      targetDate.getDate() === tomorrow.getDate();
+
+    const dayPrefix = isToday
+      ? '오늘'
+      : isTomorrow
+        ? '내일'
+        : `${targetDate.getMonth() + 1}월 ${targetDate.getDate()}일 (${DAY_LABELS[targetDate.getDay()]})`;
+
+    const totalSec = Math.max(1, Math.round(diffMs / 1000));
+    const totalMin = Math.floor(totalSec / 60);
+    const days = Math.floor(totalMin / 1440);
+    const hours = Math.floor((totalMin % 1440) / 60);
+    const mins = totalMin % 60;
+    let rel = '';
+    if (totalSec < 60) rel = `${totalSec}초 후`;
+    else {
+      const p = [];
+      if (days > 0) p.push(`${days}일`);
+      if (hours > 0) p.push(`${hours}시간`);
+      if (mins > 0 || p.length === 0) p.push(`${mins}분`);
+      rel = `${p.join(' ')} 후`;
+    }
+
+    const todayHol = H.getHolidayInfo(now, state.customHolidays, state.settings.simulateHolidayToday);
+    if (draftAlarm.skipHolidays && todayHol.isHoliday && !isToday) {
+      el.textContent = `⚠️ 오늘(${todayHol.name})은 건너뜀 → ${dayPrefix} ${timeLabel} (${rel})`;
+      el.className = 'editor-next-preview warn';
+    } else {
+      el.textContent = `⏰ ${dayPrefix} ${timeLabel}에 울립니다 (${rel})`;
+      el.className = 'editor-next-preview';
+    }
+  }
+
   function renderEditorState() {
     document.querySelectorAll('.ampm-pill-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.ampm === editorDraft.ampm);
@@ -630,17 +711,21 @@
     document.getElementById('edVibeOptions').style.display = editorDraft.vibrateEnabled ? 'block' : 'none';
     document.getElementById('edSnoozeToggle').classList.toggle('on', editorDraft.snoozeEnabled);
     document.getElementById('edSnoozeOptions').style.display = editorDraft.snoozeEnabled ? 'grid' : 'none';
+    updateEditorPreview();
   }
 
   function openAlarmSheet(alarm) {
     editingAlarmId = alarm ? alarm.id : null;
-    const h24 = alarm ? alarm.hour : 6;
+    // Default new alarm to current local time + 2 minutes (preserving AM/PM) so testing never accidentally picks 06:30 AM!
+    const defaultDate = new Date(Date.now() + 2 * 60000);
+    const h24 = alarm ? alarm.hour : defaultDate.getHours();
+    const min = alarm ? alarm.minute : defaultDate.getMinutes();
     const isPm = h24 >= 12;
     const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
 
     editorDraft = {
       ampm: isPm ? 'PM' : 'AM',
-      days: alarm && Array.isArray(alarm.days) ? alarm.days.slice() : [1, 2, 3, 4, 5],
+      days: alarm && Array.isArray(alarm.days) ? alarm.days.slice() : [],
       skipHolidays: alarm ? alarm.skipHolidays !== false : true,
       soundEnabled: alarm ? alarm.soundEnabled !== false : true,
       readAloud: alarm ? alarm.readAloud !== false : state.settings.autoSpeak,
@@ -650,7 +735,7 @@
 
     document.getElementById('sheetTitle').textContent = alarm ? '알람 편집' : '알람 추가';
     document.getElementById('inputHour').value = pad2(h12);
-    document.getElementById('inputMinute').value = pad2(alarm ? alarm.minute : 30);
+    document.getElementById('inputMinute').value = pad2(min);
     document.getElementById('inputOnceDate').value = alarm && alarm.onceDate ? alarm.onceDate : '';
     document.getElementById('inputLabel').value = alarm ? alarm.label : '';
     document.getElementById('inputCategory').value = alarm ? alarm.category : 'daily';
@@ -1265,6 +1350,33 @@
     }
   }
 
+  function startTitleFlash(label) {
+    stopTitleFlash();
+    let flip = false;
+    titleFlashTimer = setInterval(() => {
+      flip = !flip;
+      document.title = flip ? `🔔 알람 울림! · ${label}` : DEFAULT_DOC_TITLE;
+    }, 800);
+  }
+
+  function stopTitleFlash() {
+    if (titleFlashTimer) {
+      clearInterval(titleFlashTimer);
+      titleFlashTimer = null;
+    }
+    document.title = DEFAULT_DOC_TITLE;
+  }
+
+  async function requestScreenWakeLock() {
+    if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+    if (wakeLockSentinel && !wakeLockSentinel.released) return;
+    try {
+      wakeLockSentinel = await navigator.wakeLock.request('screen');
+    } catch (_e) {
+      // Ignore unsupported or denied wake lock
+    }
+  }
+
   /* ---------- Ringing Alarm Mission Controller ---------- */
   async function startAlarmMission(alarmConfig, fromSnooze) {
     A.ensureContext();
@@ -1291,7 +1403,12 @@
     const count = Math.max(1, Math.min(3, Number(alarm.quizCount) || 1));
     const questions = Q.pickQuestions(state.customQuizzes, alarm.category, alarm.difficulty, count);
     const chosenTone = alarm.ringtone || state.settings.defaultRingtone;
-    const customBlob = alarm.soundEnabled !== false ? await getToneBlob(chosenTone) : null;
+    let customBlob = null;
+    try {
+      customBlob = alarm.soundEnabled !== false ? await getToneBlob(chosenTone) : null;
+    } catch (_e) {
+      customBlob = null;
+    }
 
     stopListening();
     A.stopSpeaking();
@@ -1315,20 +1432,45 @@
       hintShown: false,
       lastExample: questions[0].example || '',
       transitioning: false,
-      snoozeUsedCount: fromSnooze ? mission.snoozeUsedCount + 1 : 0
+      snoozeUsedCount: fromSnooze ? mission.snoozeUsedCount + 1 : 0,
+      chosenTone,
+      customBlob
     };
+
+    const unlockBtn = document.getElementById('unlockAudioBanner');
+    if (unlockBtn) unlockBtn.style.display = 'none';
 
     A.setMuted(alarm.soundEnabled === false);
     updateMuteButton();
     if (alarm.soundEnabled !== false) {
       A.startAlarm(
         chosenTone,
-        true, // Always force maximum output volume
+        true,
         alarm.vibrateEnabled ? alarm.vibratePattern || 'basic' : 'off',
-        customBlob
+        customBlob,
+        () => {
+          if (mission.active && unlockBtn) {
+            unlockBtn.style.display = 'inline-block';
+          }
+        }
       );
     } else if (alarm.vibrateEnabled) {
       A.startVibration(alarm.vibratePattern || 'basic');
+    }
+
+    startTitleFlash(alarm.label || 'WakeSpeak');
+    requestScreenWakeLock();
+
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try {
+        new Notification(`WakeSpeak 알람 · ${alarm.label || '영어 퀴즈 알람'}`, {
+          body: '영어로 퀴즈 정답을 말해 알람을 해제하세요!',
+          icon: 'assets/wakespeak-icon.jpg',
+          requireInteraction: true
+        });
+      } catch (_e) {
+        // Ignore notification error
+      }
     }
 
     const now = new Date();
@@ -1380,6 +1522,7 @@
     A.stopAlarm();
     A.stopSpeaking();
     stopListening();
+    stopTitleFlash();
     if (mission.timerId) {
       clearInterval(mission.timerId);
       mission.timerId = null;
@@ -1579,6 +1722,7 @@
     A.stopAlarm();
     A.stopSpeaking();
     stopListening();
+    stopTitleFlash();
     if (mission.timerId) {
       clearInterval(mission.timerId);
       mission.timerId = null;
@@ -1731,7 +1875,19 @@
     document.getElementById('designLightbox').classList.remove('open');
   }
 
-  /* ---------- Global 1s Tick ---------- */
+  /* ---------- Global 1s Tick (with Background Throttling Catch-Up) ---------- */
+  function isAlarmDueAtMinute(alarm, candidateDate) {
+    if (!alarm.enabled) return false;
+    if (alarm.hour !== candidateDate.getHours() || alarm.minute !== candidateDate.getMinutes()) return false;
+    const hol = H.getHolidayInfo(candidateDate, state.customHolidays, state.settings.simulateHolidayToday);
+    if (alarm.skipHolidays && hol.isHoliday) return false;
+    if (!alarm.days || alarm.days.length === 0) {
+      const iso = `${candidateDate.getFullYear()}-${pad2(candidateDate.getMonth() + 1)}-${pad2(candidateDate.getDate())}`;
+      return !alarm.onceDate || alarm.onceDate === iso;
+    }
+    return alarm.days.includes(candidateDate.getDay());
+  }
+
   function tickGlobalClock() {
     const now = new Date();
     const fmt = formatClockTime(now.getHours(), now.getMinutes());
@@ -1747,29 +1903,36 @@
     }
 
     if (mission.active) return;
-    const minKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}-${now.getMinutes()}`;
-    if (minKey === lastTriggeredMinuteKey || now.getSeconds() > 2) return;
 
-    const todayIso = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
-    const todayHoliday = H.getHolidayInfo(now, state.customHolidays, state.settings.simulateHolidayToday);
-    const match = state.alarms.find((alarm) => {
-      if (!alarm.enabled) return false;
-      if (alarm.hour !== now.getHours() || alarm.minute !== now.getMinutes()) return false;
-      if (alarm.skipHolidays && todayHoliday.isHoliday) return false;
-      if (!alarm.days || alarm.days.length === 0) {
-        return !alarm.onceDate || alarm.onceDate === todayIso;
-      }
-      return alarm.days.includes(now.getDay());
-    });
+    // Check current minute and up to 10 missed minutes (ONLY for minutes at/after appStartedAt - 60s)
+    // This completely fixes missed alarms caused by browser timer throttling or non-:00 seconds!
+    const windowStart = Math.max(appStartedAt - 59000, now.getTime() - 10 * 60000);
+    for (let backMin = 0; backMin <= 10; backMin++) {
+      const probe = new Date(now.getTime() - backMin * 60000);
+      probe.setSeconds(0, 0);
+      if (backMin > 0 && probe.getTime() < windowStart) continue;
 
-    if (match) {
-      lastTriggeredMinuteKey = minKey;
-      if (!match.days || match.days.length === 0) {
-        match.enabled = false;
-        saveState();
-        renderAlarms();
+      const minPrefix = `${probe.getFullYear()}-${pad2(probe.getMonth() + 1)}-${pad2(probe.getDate())}-${pad2(probe.getHours())}-${pad2(probe.getMinutes())}`;
+      const match = state.alarms.find((alarm) => {
+        const key = `${minPrefix}:${alarm.id}`;
+        if (triggeredAlarmKeys.has(key)) return false;
+        return isAlarmDueAtMinute(alarm, probe);
+      });
+
+      if (match) {
+        const fireKey = `${minPrefix}:${match.id}`;
+        triggeredAlarmKeys.add(fireKey);
+        if (triggeredAlarmKeys.size > 200) {
+          triggeredAlarmKeys = new Set(Array.from(triggeredAlarmKeys).slice(-100));
+        }
+        if (!match.days || match.days.length === 0) {
+          match.enabled = false;
+          saveState();
+          renderAlarms();
+        }
+        startAlarmMission(match, false);
+        break;
       }
-      startAlarmMission(match, false);
     }
   }
 
@@ -1862,6 +2025,13 @@
       if (action === 'toggle') {
         e.stopPropagation();
         alarm.enabled = !alarm.enabled;
+        if (alarm.enabled) {
+          A.unlockAudio();
+          // Clear any previous trigger mark for this alarm so re-enabling fires properly
+          triggeredAlarmKeys.forEach((k) => {
+            if (k.endsWith(`:${alarm.id}`)) triggeredAlarmKeys.delete(k);
+          });
+        }
         saveState();
         renderAlarms();
         showToast(alarm.enabled ? `${pad2(alarm.hour)}:${pad2(alarm.minute)} 알람을 켰습니다.` : '알람을 껐습니다.');
@@ -1913,8 +2083,24 @@
           const val = (parseInt(input.value, 10) || 0) + delta;
           input.value = pad2(((val % 60) + 60) % 60);
         }
+        updateEditorPreview();
       });
     });
+    document.getElementById('inputHour').addEventListener('input', (e) => {
+      const n = parseInt(e.target.value, 10);
+      if (!Number.isNaN(n)) {
+        if (n === 0) {
+          editorDraft.ampm = 'AM';
+          document.querySelectorAll('.ampm-pill-btn').forEach((b) => b.classList.toggle('active', b.dataset.ampm === 'AM'));
+        } else if (n >= 13 && n <= 23) {
+          editorDraft.ampm = 'PM';
+          document.querySelectorAll('.ampm-pill-btn').forEach((b) => b.classList.toggle('active', b.dataset.ampm === 'PM'));
+        }
+      }
+      updateEditorPreview();
+    });
+    document.getElementById('inputMinute').addEventListener('input', updateEditorPreview);
+    document.getElementById('inputOnceDate').addEventListener('change', updateEditorPreview);
     document.getElementById('dayChips').addEventListener('click', (e) => {
       const chip = e.target.closest('[data-day]');
       if (!chip) return;
@@ -2017,8 +2203,9 @@
 
     document.getElementById('alarmForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      let h12 = Math.max(1, Math.min(12, parseInt(document.getElementById('inputHour').value, 10) || 12));
-      const hour24 = editorDraft.ampm === 'PM' ? (h12 === 12 ? 12 : h12 + 12) : h12 === 12 ? 0 : h12;
+      A.unlockAudio();
+      requestScreenWakeLock();
+      const hour24 = resolveEditorHour24();
       const minute = Math.max(0, Math.min(59, parseInt(document.getElementById('inputMinute').value, 10) || 0));
 
       const payload = {
@@ -2045,16 +2232,32 @@
         enabled: true
       };
 
+      // Clear previous trigger mark for this alarm ID so edited/re-saved alarms fire cleanly
+      triggeredAlarmKeys.forEach((k) => {
+        if (k.endsWith(`:${payload.id}`)) triggeredAlarmKeys.delete(k);
+      });
+
       if (editingAlarmId) {
         state.alarms = state.alarms.map((a) => (a.id === editingAlarmId ? payload : a));
-        showToast('알람을 수정했습니다.');
       } else {
         state.alarms.push(payload);
-        showToast(`${pad2(hour24)}:${pad2(minute)} 새 알람을 추가했습니다.`);
       }
       saveState();
       renderAlarms();
       closeAlarmSheet();
+
+      const diffMs = getNextAlarmDiffMs(payload);
+      const fmt = formatClockTime(hour24, minute);
+      const tLabel = fmt.ampm ? `${fmt.ampm === 'AM' ? '오전' : '오후'} ${fmt.time}` : fmt.time;
+      if (diffMs === null) {
+        showToast(`${tLabel} 저장됨 (날짜·요일 조건을 확인하세요)`);
+      } else {
+        const minLeft = Math.max(1, Math.ceil(diffMs / 60000));
+        const hLeft = Math.floor(minLeft / 60);
+        const mLeft = minLeft % 60;
+        const leftStr = hLeft > 0 ? `${hLeft}시간 ${mLeft}분 후` : `${mLeft}분 후`;
+        showToast(`${tLabel} 알람 저장 (${leftStr} 울림)`);
+      }
     });
 
     // World Clock events
@@ -2451,6 +2654,20 @@
     });
 
     // Ringing screen controls
+    document.getElementById('unlockAudioBanner').addEventListener('click', () => {
+      A.unlockAudio();
+      A.setMuted(false);
+      updateMuteButton();
+      if (mission.active && mission.alarm) {
+        A.startAlarm(
+          mission.chosenTone || state.settings.defaultRingtone,
+          true,
+          mission.alarm.vibrateEnabled ? mission.alarm.vibratePattern || 'basic' : 'off',
+          mission.customBlob || null
+        );
+      }
+      document.getElementById('unlockAudioBanner').style.display = 'none';
+    });
     document.getElementById('muteAlarmBtn').addEventListener('click', () => {
       A.setMuted(!A.getMuted());
       updateMuteButton();
@@ -2536,6 +2753,20 @@
     refreshDeviceTracks();
     tickGlobalClock();
     setInterval(tickGlobalClock, 1000);
+    // Unlock audio silently on first user interaction so future automatic alarms play cleanly
+    const unlockOnce = () => {
+      A.unlockAudio();
+      requestScreenWakeLock();
+    };
+    document.addEventListener('pointerdown', unlockOnce, { once: true, passive: true });
+    document.addEventListener('keydown', unlockOnce, { once: true, passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        tickGlobalClock();
+        if (state.alarms.some((a) => a.enabled)) requestScreenWakeLock();
+      }
+    });
+    window.addEventListener('focus', tickGlobalClock);
     registerServiceWorker();
   }
 

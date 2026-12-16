@@ -87,6 +87,29 @@
     osc.stop(now + duration + 0.04);
   }
 
+  function unlockAudio() {
+    const ctx = ensureContext();
+    if (!ctx) return;
+    try {
+      const buf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch (_e) {
+      // Ignore
+    }
+  }
+
+  function getAudioState() {
+    if (!audioCtx) return 'uninitialized';
+    return audioCtx.state || 'unknown';
+  }
+
+  function isAudioBlocked() {
+    return Boolean(audioCtx && audioCtx.state === 'suspended');
+  }
+
   function getOutputGainLevel() {
     if (forceMaxVolume) return 1.0;
     return Math.max(0.1, Math.min(1.0, currentVolume));
@@ -249,7 +272,7 @@
     alarmInterval = global.setInterval(tickPattern, intervalMs);
   }
 
-  function startAlarm(toneId, forceMax, vibratePattern, customBlob) {
+  function startAlarm(toneId, forceMax, vibratePattern, customBlob, onBlocked) {
     stopAlarm();
     forceMaxVolume = forceMax !== false;
     currentVolume = 1.0;
@@ -258,14 +281,25 @@
     startTimeMs = Date.now();
 
     if (customBlob) {
-      startCustomBlobLoop(customBlob, forceMaxVolume).catch(() => {
-        if (isPlaying) {
-          cleanupCustomAudio();
-          startSynthLoop(toneId || 'galaxy-morning');
+      startCustomBlobLoop(customBlob, forceMaxVolume).catch((err) => {
+        if (!isPlaying) return;
+        if (err && err.name === 'NotAllowedError') {
+          if (typeof onBlocked === 'function') onBlocked('autoplay-blocked');
+          return;
         }
+        cleanupCustomAudio();
+        startSynthLoop(toneId || 'galaxy-morning');
       });
     } else {
       startSynthLoop(toneId || 'galaxy-morning');
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+        global.setTimeout(() => {
+          if (isPlaying && !isMuted && audioCtx && audioCtx.state === 'suspended' && typeof onBlocked === 'function') {
+            onBlocked('autoplay-blocked');
+          }
+        }, 350);
+      }
     }
 
     if (vibratePattern && vibratePattern !== 'off') {
@@ -427,6 +461,9 @@
     startVibration,
     stopVibration,
     previewTone,
+    unlockAudio,
+    getAudioState,
+    isAudioBlocked,
     setMuted,
     getMuted,
     getVolumeLevel,

@@ -509,11 +509,12 @@
                   </div>
                   <span class="time-colon">:</span>
                   <div class="time-col">
-                    <button type="button" class="time-step-btn" data-step="minute" data-delta="5" aria-label="분 증가">▲</button>
+                    <button type="button" class="time-step-btn" data-step="minute" data-delta="1" aria-label="분 증가">▲</button>
                     <input type="text" id="inputMinute" class="time-digit-input" value="30" maxlength="2" inputmode="numeric" aria-label="분" />
-                    <button type="button" class="time-step-btn" data-step="minute" data-delta="-5" aria-label="분 감소">▼</button>
+                    <button type="button" class="time-step-btn" data-step="minute" data-delta="-1" aria-label="분 감소">▼</button>
                   </div>
                 </div>
+                <div class="editor-next-preview" id="editorNextPreview">저장 시 울릴 시각을 계산 중...</div>
 
                 <label class="form-label">반복 요일 (미선택 시 지정 날짜 / 1회)</label>
                 <div class="day-chips" id="dayChips"></div>
@@ -982,6 +983,9 @@
                 <div class="volume-track"><div class="volume-fill" id="volumeBarFill" style="width:100%;"></div></div>
                 <span id="ringElapsedText">0초</span>
               </div>
+              <button type="button" class="unlock-audio-banner" id="unlockAudioBanner" style="display:none;">
+                🔊 브라우저 자동재생이 차단됨 — 여기를 탭해 알람 소리 켜기
+              </button>
             </div>
 
             <div class="quiz-mission-card" id="quizMissionCard">

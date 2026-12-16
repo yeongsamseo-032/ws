@@ -3056,3 +3056,40 @@ select:focus-visible {
   color: var(--text-secondary);
   margin-top: 2px;
 }
+
+/* ---------- Alarm Scheduler Preview & Autoplay Unlock ---------- */
+.editor-next-preview {
+  margin: -6px 0 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  font-size: 12px;
+  font-weight: 600;
+  color: #bae6fd;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.editor-next-preview.warn {
+  background: rgba(255, 138, 91, 0.14);
+  border-color: rgba(255, 138, 91, 0.34);
+  color: #ffd8c7;
+}
+
+.unlock-audio-banner {
+  margin: 10px auto 0;
+  padding: 9px 14px;
+  border-radius: 999px;
+  background: var(--grad-sunrise);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(255, 138, 91, 0.38);
+  animation: pulseUnlock 1.2s infinite alternate;
+}
+
+@keyframes pulseUnlock {
+  from { transform: scale(0.98); filter: brightness(0.96); }
+  to { transform: scale(1.03); filter: brightness(1.08); }
+}
