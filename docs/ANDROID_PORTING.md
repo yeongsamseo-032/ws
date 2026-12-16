@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 정확한 알람 예약 | `setInterval` 스케줄러 | `AlarmManager.setAlarmClock()` + `BroadcastReceiver` + `BOOT_COMPLETED` |
 | 잠금화면 위 알람 표시 | `.ringing-overlay` | `ForegroundService` + `FullScreenIntent` (`showWhenLocked`, `turnScreenOn`) |
-| 알람음 / 볼륨 강제 제어 | `Web Audio API` | `MediaPlayer` (`AudioAttributes.USAGE_ALARM`) + 점진 볼륨 코루틴 |
+| 알람음 / 최대 음량 강제 | `Web Audio API` 리미터 + `IndexedDB` 음악 | `AudioManager.STREAM_ALARM` 최대치 자동 반영 + `MediaPlayer(USAGE_ALARM)` + `ACTION_OPEN_DOCUMENT` |
 | 진동 패턴 | `navigator.vibrate()` | `VibratorManager` + `VibrationEffect.createWaveform()` |
 | 영어 음성인식 (`en-US`) | `Web Speech API` | `SpeechRecognizer` 또는 온디바이스 `Whisper.cpp` (오프라인 기상 대응) |
 | 문제·시각 읽어주기 (TTS) | `speechSynthesis` | `android.speech.tts.TextToSpeech` |
@@ -36,7 +36,34 @@
 
 ---
 
-## 3. 삭제(Uninstall) 비밀번호 보호 구현 옵션
+## 3. 시스템 음량 무관 최대 음량 & 스마트폰 음악 선택 (Kotlin 예시)
+
+```kotlin
+// 1) 알람 스트림 볼륨을 기기 설정과 관계없이 최대치(MAX)로 강제 적용
+val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+val prevAlarmVol = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+val maxAlarmVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+audioManager.setStreamVolume(AudioManager.STREAM_ALARM, maxAlarmVol, 0)
+
+// 2) 사용자가 선택한 기기 음악 URI (ACTION_OPEN_DOCUMENT + takePersistableUriPermission) 재생
+val player = MediaPlayer().apply {
+    setAudioAttributes(
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+    )
+    setDataSource(this@AlarmService, selectedMusicUri)
+    isLooping = true
+    prepare()
+    start()
+}
+// 해제 시 audioManager.setStreamVolume(AudioManager.STREAM_ALARM, prevAlarmVol, 0) 로 복원 가능
+```
+
+---
+
+## 4. 삭제(Uninstall) 비밀번호 보호 구현 옵션
 
 안드로이드 보안 정책상 무권한 일반 앱은 OS 자체 앱 삭제를 막을 수 없으므로, 목적에 따라 아래 3가지 중 하나를 선택하세요.
 
@@ -51,7 +78,7 @@
 
 ---
 
-## 4. 권장 모듈 구조 (Kotlin)
+## 5. 권장 모듈 구조 (Kotlin)
 
 ```text
 app/src/main/java/com/wakespeak/

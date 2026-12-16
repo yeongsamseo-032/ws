@@ -2,10 +2,10 @@
   'use strict';
 
   const RINGTONES = [
-    { id: 'galaxy-morning', label: 'Galaxy Morning', desc: '맑고 점진적으로 커지는 모닝 차임' },
+    { id: 'galaxy-morning', label: 'Galaxy Morning', desc: '맑고 선명하게 깨우는 모닝 차임' },
     { id: 'sharp-pulse', label: 'Sharp Pulse', desc: '즉각 깨워주는 리드미컬 전자 펄스' },
     { id: 'urgent-siren', label: 'Urgent Siren', desc: '절대 못 무시하는 긴급 듀얼 톤' },
-    { id: 'soft-chime', label: 'Soft Chime', desc: '부드러운 화음과 은은한 상승 멜로디' }
+    { id: 'soft-chime', label: 'Soft Chime', desc: '풍부한 화음과 상승 멜로디' }
   ];
 
   const VIBRATION_PATTERNS = {
@@ -17,18 +17,26 @@
   };
 
   let audioCtx = null;
+  let masterChain = null; // DynamicsCompressor + GainNode for safe max loudness
+  let activeGain = null;
   let alarmInterval = null;
   let timerInterval = null;
-  let activeGain = null;
+  let vibrateTimer = null;
+
+  // Custom local music playback state
+  let customAudioEl = null;
+  let customAudioUrl = null;
+  let customSourceNode = null;
+  let customBoostGain = null;
+
   let isPlaying = false;
   let isTimerPlaying = false;
   let isMuted = false;
   let stepIndex = 0;
   let startTimeMs = 0;
   let currentToneId = 'galaxy-morning';
-  let currentEscalation = true;
-  let currentVolume = 0.85;
-  let vibrateTimer = null;
+  let forceMaxVolume = true;
+  let currentVolume = 1.0;
 
   function ensureContext() {
     const Ctx = global.AudioContext || global.webkitAudioContext;
@@ -38,6 +46,21 @@
     }
     if (audioCtx.state === 'suspended') {
       audioCtx.resume().catch(() => {});
+    }
+    if (!masterChain) {
+      const compressor = audioCtx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-10, audioCtx.currentTime);
+      compressor.knee.setValueAtTime(16, audioCtx.currentTime);
+      compressor.ratio.setValueAtTime(8, audioCtx.currentTime);
+      compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
+      compressor.release.setValueAtTime(0.18, audioCtx.currentTime);
+
+      const masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(1.0, audioCtx.currentTime);
+
+      compressor.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
+      masterChain = { input: compressor, output: masterGain };
     }
     return audioCtx;
   }
@@ -52,47 +75,45 @@
     osc.type = type || 'sine';
     osc.frequency.setValueAtTime(freq, now);
 
-    const targetVol = Math.max(0.001, Math.min(0.45, volume || 0.14));
+    const targetVol = Math.max(0.001, Math.min(0.85, volume || 0.45));
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(targetVol, now + 0.025);
+    gain.gain.exponentialRampToValueAtTime(targetVol, now + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.06, duration));
 
     osc.connect(gain);
-    gain.connect(activeGain || ctx.destination);
+    gain.connect(activeGain || (masterChain ? masterChain.input : ctx.destination));
 
     osc.start(now);
     osc.stop(now + duration + 0.04);
   }
 
-  function getEscalatedMultiplier() {
-    const base = Math.max(0.1, Math.min(1.0, currentVolume));
-    if (!currentEscalation) return base;
-    const elapsedSec = Math.max(0, (Date.now() - startTimeMs) / 1000);
-    return base * Math.min(1.65, 0.55 + elapsedSec * 0.032);
+  function getOutputGainLevel() {
+    if (forceMaxVolume) return 1.0;
+    return Math.max(0.1, Math.min(1.0, currentVolume));
   }
 
   function tickPattern() {
     if (!isPlaying) return;
-    const mult = getEscalatedMultiplier();
+    const mult = getOutputGainLevel();
 
     if (currentToneId === 'galaxy-morning') {
       const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 659.25];
       const f = notes[stepIndex % notes.length];
-      playNote(f, 0.36, 'triangle', 0.12 * mult, 0);
+      playNote(f, 0.36, 'triangle', 0.42 * mult, 0);
       if (stepIndex % 2 === 0) {
-        playNote(f / 2, 0.45, 'sine', 0.07 * mult, 0);
+        playNote(f / 2, 0.45, 'sine', 0.24 * mult, 0);
       }
       if (stepIndex % 6 === 3) {
-        playNote(1318.5, 0.35, 'sine', 0.09 * mult, 0.14);
+        playNote(1318.5, 0.35, 'sine', 0.32 * mult, 0.14);
       }
     } else if (currentToneId === 'sharp-pulse') {
       const pulseFreq = stepIndex % 2 === 0 ? 880 : 1174.66;
-      playNote(pulseFreq, 0.14, 'square', 0.065 * mult, 0);
-      playNote(pulseFreq, 0.14, 'square', 0.065 * mult, 0.22);
+      playNote(pulseFreq, 0.14, 'square', 0.24 * mult, 0);
+      playNote(pulseFreq, 0.14, 'square', 0.24 * mult, 0.22);
     } else if (currentToneId === 'urgent-siren') {
       const high = stepIndex % 2 === 0;
-      playNote(high ? 980 : 720, 0.34, 'sawtooth', 0.07 * mult, 0);
-      playNote(high ? 1470 : 1080, 0.3, 'triangle', 0.055 * mult, 0.06);
+      playNote(high ? 980 : 720, 0.34, 'sawtooth', 0.24 * mult, 0);
+      playNote(high ? 1470 : 1080, 0.3, 'triangle', 0.2 * mult, 0.06);
     } else {
       const chord = [
         [440, 554.37, 659.25],
@@ -100,7 +121,7 @@
         [523.25, 659.25, 783.99]
       ][stepIndex % 3];
       chord.forEach((f, idx) => {
-        playNote(f, 0.58, 'sine', 0.065 * mult, idx * 0.09);
+        playNote(f, 0.58, 'sine', 0.24 * mult, idx * 0.09);
       });
     }
 
@@ -141,21 +162,79 @@
     }
   }
 
-  function startAlarm(toneId, escalate, volumePct, vibratePattern) {
-    stopAlarm();
+  function cleanupCustomAudio() {
+    if (customAudioEl) {
+      try {
+        customAudioEl.pause();
+        customAudioEl.currentTime = 0;
+        customAudioEl.src = '';
+      } catch (_e) {
+        // Ignore
+      }
+      customAudioEl = null;
+    }
+    if (customSourceNode) {
+      try {
+        customSourceNode.disconnect();
+      } catch (_e) {
+        // Ignore
+      }
+      customSourceNode = null;
+    }
+    if (customBoostGain) {
+      try {
+        customBoostGain.disconnect();
+      } catch (_e) {
+        // Ignore
+      }
+      customBoostGain = null;
+    }
+    if (customAudioUrl) {
+      try {
+        URL.revokeObjectURL(customAudioUrl);
+      } catch (_e) {
+        // Ignore
+      }
+      customAudioUrl = null;
+    }
+  }
+
+  function startCustomBlobLoop(blob, maxVol) {
+    cleanupCustomAudio();
+    const ctx = ensureContext();
+    customAudioUrl = URL.createObjectURL(blob);
+    const el = new Audio(customAudioUrl);
+    el.loop = true;
+    el.volume = 1.0; // Always full HTMLMediaElement output
+    el.muted = isMuted;
+    customAudioEl = el;
+
+    if (ctx && masterChain) {
+      try {
+        const srcNode = ctx.createMediaElementSource(el);
+        const boost = ctx.createGain();
+        // Push through dynamics compressor for clear maximum loudness
+        boost.gain.setValueAtTime(maxVol ? 1.35 : 1.0, ctx.currentTime);
+        srcNode.connect(boost);
+        boost.connect(masterChain.input);
+        customSourceNode = srcNode;
+        customBoostGain = boost;
+      } catch (_e) {
+        // Fallback direct Audio playback if createMediaElementSource fails
+      }
+    }
+
+    return el.play();
+  }
+
+  function startSynthLoop(toneId) {
     const ctx = ensureContext();
     if (!ctx) return;
 
     currentToneId = toneId || 'galaxy-morning';
-    currentEscalation = escalate !== false;
-    currentVolume = typeof volumePct === 'number' ? Math.max(0.05, Math.min(1, volumePct / 100)) : 0.85;
-    isPlaying = true;
-    stepIndex = 0;
-    startTimeMs = Date.now();
-
     activeGain = ctx.createGain();
-    activeGain.gain.setValueAtTime(1, ctx.currentTime);
-    activeGain.connect(ctx.destination);
+    activeGain.gain.setValueAtTime(1.0, ctx.currentTime);
+    activeGain.connect(masterChain ? masterChain.input : ctx.destination);
 
     const intervalMs =
       currentToneId === 'sharp-pulse'
@@ -168,6 +247,27 @@
 
     tickPattern();
     alarmInterval = global.setInterval(tickPattern, intervalMs);
+  }
+
+  function startAlarm(toneId, forceMax, vibratePattern, customBlob) {
+    stopAlarm();
+    forceMaxVolume = forceMax !== false;
+    currentVolume = 1.0;
+    isPlaying = true;
+    stepIndex = 0;
+    startTimeMs = Date.now();
+
+    if (customBlob) {
+      startCustomBlobLoop(customBlob, forceMaxVolume).catch(() => {
+        if (isPlaying) {
+          cleanupCustomAudio();
+          startSynthLoop(toneId || 'galaxy-morning');
+        }
+      });
+    } else {
+      startSynthLoop(toneId || 'galaxy-morning');
+    }
+
     if (vibratePattern && vibratePattern !== 'off') {
       startVibration(vibratePattern);
     }
@@ -179,6 +279,7 @@
       global.clearInterval(alarmInterval);
       alarmInterval = null;
     }
+    cleanupCustomAudio();
     stopVibration();
     if (activeGain && audioCtx) {
       try {
@@ -202,14 +303,14 @@
       const savedMuted = isMuted;
       isMuted = false;
       if (toneId === 'sharp-pulse') {
-        playNote(1046.5, 0.14, 'square', 0.07, 0);
-        playNote(1318.5, 0.14, 'square', 0.07, 0.18);
+        playNote(1046.5, 0.14, 'square', 0.25, 0);
+        playNote(1318.5, 0.14, 'square', 0.25, 0.18);
       } else if (toneId === 'urgent-siren') {
-        playNote(tStep % 2 === 0 ? 960 : 760, 0.28, 'triangle', 0.11, 0);
+        playNote(tStep % 2 === 0 ? 960 : 760, 0.28, 'triangle', 0.34, 0);
       } else {
-        playNote(783.99, 0.2, 'sine', 0.13, 0);
-        playNote(1046.5, 0.24, 'sine', 0.13, 0.16);
-        playNote(1318.5, 0.36, 'triangle', 0.12, 0.32);
+        playNote(783.99, 0.2, 'sine', 0.38, 0);
+        playNote(1046.5, 0.24, 'sine', 0.4, 0.16);
+        playNote(1318.5, 0.36, 'triangle', 0.38, 0.32);
       }
       isMuted = savedMuted;
       tStep += 1;
@@ -229,22 +330,23 @@
     stopVibration();
   }
 
-  function previewTone(toneId) {
+  function previewTone(toneId, customBlob) {
     const prevMuted = isMuted;
     isMuted = false;
     const prevTone = currentToneId;
-    const prevEsc = currentEscalation;
-    startAlarm(toneId, false);
+    startAlarm(toneId, true, 'off', customBlob);
     global.setTimeout(() => {
       stopAlarm();
       currentToneId = prevTone;
-      currentEscalation = prevEsc;
       isMuted = prevMuted;
-    }, 1500);
+    }, customBlob ? 3000 : 1500);
   }
 
   function setMuted(muted) {
     isMuted = Boolean(muted);
+    if (customAudioEl) {
+      customAudioEl.muted = isMuted;
+    }
   }
 
   function getMuted() {
@@ -253,22 +355,22 @@
 
   function getVolumeLevel() {
     if (!isPlaying) return 0;
-    return Math.min(100, Math.round((getEscalatedMultiplier() / 1.65) * 100));
+    return isMuted ? 0 : 100;
   }
 
   function playSuccessChime() {
     const prevMuted = isMuted;
     isMuted = false;
     [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
-      playNote(f, 0.36, 'triangle', 0.14, idx * 0.085);
+      playNote(f, 0.36, 'triangle', 0.28, idx * 0.085);
     });
     isMuted = prevMuted;
   }
 
   function playRetryBeep() {
     if (isMuted) return;
-    playNote(310, 0.16, 'sawtooth', 0.075, 0);
-    playNote(245, 0.22, 'sawtooth', 0.075, 0.14);
+    playNote(310, 0.16, 'sawtooth', 0.16, 0);
+    playNote(245, 0.22, 'sawtooth', 0.16, 0.14);
   }
 
   function speakQuestion(text, onState) {
@@ -281,6 +383,7 @@
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = 'en-US';
       utter.rate = 0.94;
+      utter.volume = 1.0; // Max TTS loudness
       utter.pitch = 1.0;
 
       const voices = global.speechSynthesis.getVoices() || [];

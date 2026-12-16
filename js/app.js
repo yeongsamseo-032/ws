@@ -43,6 +43,7 @@
 
   const Q = window.WakeSpeakQuizzes;
   const A = window.WakeSpeakAudio;
+  const MDB = window.WakeSpeakMusicDB;
   const S = window.WakeSpeakSpeech;
   const WC = window.WakeSpeakWorldClock;
   const H = window.WakeSpeakHolidays;
@@ -63,8 +64,8 @@
           quizCount: 1,
           soundEnabled: true,
           ringtone: 'galaxy-morning',
-          volume: 85,
-          gradualVolume: true,
+          volume: 100,
+          forceMaxVolume: true,
           readAloud: true,
           vibrateEnabled: true,
           vibratePattern: 'basic',
@@ -86,8 +87,8 @@
           quizCount: 2,
           soundEnabled: true,
           ringtone: 'sharp-pulse',
-          volume: 90,
-          gradualVolume: true,
+          volume: 100,
+          forceMaxVolume: true,
           readAloud: false,
           vibrateEnabled: true,
           vibratePattern: 'heartbeat',
@@ -109,8 +110,8 @@
           quizCount: 1,
           soundEnabled: true,
           ringtone: 'soft-chime',
-          volume: 75,
-          gradualVolume: false,
+          volume: 100,
+          forceMaxVolume: true,
           readAloud: true,
           vibrateEnabled: true,
           vibratePattern: 'ticktock',
@@ -140,7 +141,7 @@
         simulateHolidayToday: false,
         sensitivity: 'normal',
         autoSpeak: true,
-        escalateVolume: true,
+        forceMaxVolume: true,
         autoHintOnFail: true,
         defaultRingtone: 'galaxy-morning'
       },
@@ -165,12 +166,13 @@
     days: [1, 2, 3, 4, 5],
     skipHolidays: true,
     soundEnabled: true,
-    gradualVolume: true,
     readAloud: true,
     vibrateEnabled: true,
     snoozeEnabled: true
   };
-  let pendingProtectedAction = null;
+  let deviceTracks = [];
+  let musicPickerContext = 'settings'; // 'editor' | 'settings'
+  let pendingUninstallAction = null;
   let converterOffsetMin = 0;
   let lastTriggeredMinuteKey = '';
   let toastTimer = null;
@@ -456,6 +458,76 @@
     updateHolidayBanner();
   }
 
+  function resolveToneLabel(toneId) {
+    if (String(toneId || '').startsWith('custom:')) {
+      const id = toneId.slice(7);
+      const track = deviceTracks.find((t) => t.id === id);
+      return track ? `🎵 ${track.name}` : '기본 알람음';
+    }
+    const found = A.RINGTONES.find((r) => r.id === toneId);
+    return found ? found.label : 'Galaxy Morning';
+  }
+
+  function populateRingtoneSelect(selectedValue) {
+    const sel = document.getElementById('inputRingtone');
+    if (!sel) return;
+    let html = '<optgroup label="기본 알람음">' +
+      A.RINGTONES.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.label)}</option>`).join('') +
+      '</optgroup>';
+    if (deviceTracks.length > 0) {
+      html += '<optgroup label="내 스마트폰 음악">' +
+        deviceTracks.map((tr) => `<option value="custom:${escapeHtml(tr.id)}">🎵 ${escapeHtml(tr.name)}</option>`).join('') +
+        '</optgroup>';
+    }
+    sel.innerHTML = html;
+    if (selectedValue && Array.from(sel.options).some((o) => o.value === selectedValue)) {
+      sel.value = selectedValue;
+    } else {
+      sel.value = 'galaxy-morning';
+    }
+  }
+
+  async function refreshDeviceTracks() {
+    if (!MDB) return;
+    deviceTracks = await MDB.listTracks();
+    populateRingtoneSelect(document.getElementById('inputRingtone').value);
+    renderDeviceMusicList();
+    renderAlarms();
+  }
+
+  async function getToneBlob(toneId) {
+    if (!MDB || !String(toneId || '').startsWith('custom:')) return null;
+    const track = await MDB.getTrack(toneId.slice(7));
+    return track && track.blob ? track.blob : null;
+  }
+
+  function renderDeviceMusicList() {
+    const box = document.getElementById('deviceMusicList');
+    if (!box) return;
+    if (deviceTracks.length === 0) {
+      box.innerHTML = '<div style="font-size:11.5px; color:var(--text-muted); padding:4px 2px;">아직 추가된 기기 음악이 없습니다.</div>';
+      return;
+    }
+    box.innerHTML = deviceTracks
+      .map((tr) => {
+        const toneId = `custom:${tr.id}`;
+        const active = state.settings.defaultRingtone === toneId;
+        return `
+          <div class="music-track-row ${active ? 'active' : ''}">
+            <div class="music-track-meta">
+              <div class="music-track-name">🎵 ${escapeHtml(tr.name)}</div>
+              <div class="music-track-size">${escapeHtml(tr.sizeLabel)} · ${active ? '기본 알람음 선택됨' : '저장됨'}</div>
+            </div>
+            <div style="display:flex; gap:5px; flex-shrink:0;">
+              <button type="button" class="mini-action-btn ring-now" data-music-use="${escapeHtml(tr.id)}">${active ? '재생' : '선택'}</button>
+              <button type="button" class="mini-action-btn danger" data-music-del="${escapeHtml(tr.id)}">삭제</button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
   function renderAlarms() {
     const list = document.getElementById('alarmList');
     if (!list) return;
@@ -489,7 +561,9 @@
                 ? 'accent-emerald'
                 : 'accent-indigo';
 
-        const soundBadge = alarm.soundEnabled ? `${alarm.volume ?? 85}%` : '무음';
+        const soundBadge = alarm.soundEnabled
+          ? `${String(alarm.ringtone || '').startsWith('custom:') ? resolveToneLabel(alarm.ringtone) : 'MAX 100%'}`
+          : '무음';
         const vibeBadge = alarm.vibrateEnabled ? VIBE_LABELS[alarm.vibratePattern] || '진동' : '';
         const snoozeBadge = alarm.snoozeEnabled ? `스누즈 ${alarm.snoozeInterval || 5}분` : '스누즈 꺼짐';
 
@@ -551,7 +625,6 @@
 
     document.getElementById('edSoundToggle').classList.toggle('on', editorDraft.soundEnabled);
     document.getElementById('edSoundOptions').style.display = editorDraft.soundEnabled ? 'block' : 'none';
-    document.getElementById('edGradualToggle').classList.toggle('on', editorDraft.gradualVolume);
     document.getElementById('edReadAloudToggle').classList.toggle('on', editorDraft.readAloud);
     document.getElementById('edVibeToggle').classList.toggle('on', editorDraft.vibrateEnabled);
     document.getElementById('edVibeOptions').style.display = editorDraft.vibrateEnabled ? 'block' : 'none';
@@ -570,7 +643,6 @@
       days: alarm && Array.isArray(alarm.days) ? alarm.days.slice() : [1, 2, 3, 4, 5],
       skipHolidays: alarm ? alarm.skipHolidays !== false : true,
       soundEnabled: alarm ? alarm.soundEnabled !== false : true,
-      gradualVolume: alarm ? alarm.gradualVolume !== false : state.settings.escalateVolume,
       readAloud: alarm ? alarm.readAloud !== false : state.settings.autoSpeak,
       vibrateEnabled: alarm ? alarm.vibrateEnabled !== false : true,
       snoozeEnabled: alarm ? Boolean(alarm.snoozeEnabled) : true
@@ -584,10 +656,7 @@
     document.getElementById('inputCategory').value = alarm ? alarm.category : 'daily';
     document.getElementById('inputDifficulty').value = alarm ? alarm.difficulty : 'medium';
     document.getElementById('inputQuizCount').value = String(alarm ? alarm.quizCount : 1);
-    document.getElementById('inputRingtone').value = alarm ? alarm.ringtone : state.settings.defaultRingtone;
-    const vol = alarm && typeof alarm.volume === 'number' ? alarm.volume : 85;
-    document.getElementById('inputVolume').value = String(vol);
-    document.getElementById('inputVolumeVal').textContent = `${vol}%`;
+    populateRingtoneSelect(alarm ? alarm.ringtone : state.settings.defaultRingtone);
     document.getElementById('inputVibePattern').value = alarm && alarm.vibratePattern ? alarm.vibratePattern : 'basic';
     document.getElementById('inputSnoozeInterval').value = String(alarm && alarm.snoozeInterval ? alarm.snoozeInterval : 5);
     document.getElementById('inputSnoozeRepeats').value = String(alarm && alarm.snoozeRepeats ? alarm.snoozeRepeats : 3);
@@ -1056,11 +1125,11 @@
             .join('');
   }
 
-  /* ---------- Fixed Password Protection & Holidays UI ---------- */
-  function runWithDeleteAuth(actionLabel, onAuthorized) {
-    pendingProtectedAction = { label: actionLabel, run: onAuthorized };
-    document.getElementById('pwPromptTitle').textContent = '삭제 비밀번호 확인';
-    document.getElementById('pwPromptDesc').textContent = `"${actionLabel}" 작업을 진행하려면 고정 비밀번호를 입력하세요.`;
+  /* ---------- Fixed App-Uninstall-Only Password Protection & Holidays UI ---------- */
+  function runWithAppUninstallAuth(onAuthorized) {
+    pendingUninstallAction = onAuthorized;
+    document.getElementById('pwPromptTitle').textContent = '어플 삭제 비밀번호 확인';
+    document.getElementById('pwPromptDesc').textContent = '어플 자체를 삭제하려면 설정된 고정 비밀번호를 입력하세요.';
     document.getElementById('pwPromptInput').value = '';
     document.getElementById('pwPromptError').textContent = '';
     document.getElementById('pwPromptBox').classList.remove('shake');
@@ -1069,7 +1138,7 @@
   }
 
   function closePasswordPrompt() {
-    pendingProtectedAction = null;
+    pendingUninstallAction = null;
     document.getElementById('passwordPromptBackdrop').classList.remove('open');
   }
 
@@ -1115,7 +1184,7 @@
     if (actionsEl) {
       actionsEl.innerHTML = `
         <button type="button" class="secondary-btn" disabled style="grid-column: 1 / -1; opacity: 0.72; cursor: not-allowed;">🔒 비밀번호 변경·해제 잠김 (고정 보호)</button>
-        <button type="button" class="primary-btn" id="btnTestUninstall" style="grid-column: 1 / -1; background: linear-gradient(135deg, #f97316, #ef4444);">앱 삭제 시뮬레이션 테스트</button>
+        <button type="button" class="primary-btn" id="btnTestUninstall" style="grid-column: 1 / -1; background: linear-gradient(135deg, #f97316, #ef4444);">어플 자체 삭제 (비밀번호 필요)</button>
       `;
     }
   }
@@ -1133,7 +1202,7 @@
     });
 
     document.getElementById('toggleAutoSpeak').classList.toggle('on', Boolean(state.settings.autoSpeak));
-    document.getElementById('toggleEscalate').classList.toggle('on', Boolean(state.settings.escalateVolume));
+    document.getElementById('toggleMaxVolume').classList.add('on');
     document.getElementById('toggleAutoHint').classList.toggle('on', Boolean(state.settings.autoHintOnFail));
 
     document.getElementById('ringtoneList').innerHTML = A.RINGTONES.map((tone) => {
@@ -1151,6 +1220,7 @@
       `;
     }).join('');
 
+    renderDeviceMusicList();
     renderHolidaysAndSecurity();
   }
 
@@ -1196,7 +1266,7 @@
   }
 
   /* ---------- Ringing Alarm Mission Controller ---------- */
-  function startAlarmMission(alarmConfig, fromSnooze) {
+  async function startAlarmMission(alarmConfig, fromSnooze) {
     A.ensureContext();
     const fallbackAlarm = state.alarms.find((a) => a.enabled) || state.alarms[0] || {
       hour: new Date().getHours(),
@@ -1207,8 +1277,8 @@
       quizCount: 1,
       soundEnabled: true,
       ringtone: state.settings.defaultRingtone,
-      volume: 85,
-      gradualVolume: state.settings.escalateVolume,
+      volume: 100,
+      forceMaxVolume: true,
       readAloud: state.settings.autoSpeak,
       vibrateEnabled: true,
       vibratePattern: 'basic',
@@ -1220,6 +1290,8 @@
     const alarm = Object.assign({}, fallbackAlarm, alarmConfig || {});
     const count = Math.max(1, Math.min(3, Number(alarm.quizCount) || 1));
     const questions = Q.pickQuestions(state.customQuizzes, alarm.category, alarm.difficulty, count);
+    const chosenTone = alarm.ringtone || state.settings.defaultRingtone;
+    const customBlob = alarm.soundEnabled !== false ? await getToneBlob(chosenTone) : null;
 
     stopListening();
     A.stopSpeaking();
@@ -1250,10 +1322,10 @@
     updateMuteButton();
     if (alarm.soundEnabled !== false) {
       A.startAlarm(
-        alarm.ringtone || state.settings.defaultRingtone,
-        alarm.gradualVolume !== false,
-        typeof alarm.volume === 'number' ? alarm.volume : 85,
-        alarm.vibrateEnabled ? alarm.vibratePattern || 'basic' : 'off'
+        chosenTone,
+        true, // Always force maximum output volume
+        alarm.vibrateEnabled ? alarm.vibratePattern || 'basic' : 'off',
+        customBlob
       );
     } else if (alarm.vibrateEnabled) {
       A.startVibration(alarm.vibratePattern || 'basic');
@@ -1262,7 +1334,9 @@
     const now = new Date();
     const fmt = formatClockTime(now.getHours(), now.getMinutes());
     document.getElementById('ringClockText').textContent = fmt.time;
-    document.getElementById('ringAlarmName').textContent = `WakeSpeak · ${alarm.label || '영어 퀴즈 알람'}`;
+    const toneName = alarm.soundEnabled === false ? '무음' : resolveToneLabel(chosenTone);
+    document.getElementById('ringAlarmName').textContent = `WakeSpeak · ${alarm.label || '영어 퀴즈 알람'} (${toneName})`;
+    document.getElementById('volumeBarFill').style.width = alarm.soundEnabled === false ? '0%' : '100%';
 
     const snoozeBtn = document.getElementById('ringSnoozeBtn');
     const maxRepeats = Number(alarm.snoozeRepeats) || 3;
@@ -1750,12 +1824,10 @@
           renderAlarms();
           showToast('모든 알람을 켰습니다.');
         } else if (act === 'toggle-all-off') {
-          runWithDeleteAuth('모든 알람 끄기', () => {
-            state.alarms.forEach((a) => { a.enabled = false; });
-            saveState();
-            renderAlarms();
-            showToast('모든 알람을 껐습니다.');
-          });
+          state.alarms.forEach((a) => { a.enabled = false; });
+          saveState();
+          renderAlarms();
+          showToast('모든 알람을 껐습니다.');
         }
       });
     });
@@ -1808,12 +1880,10 @@
       } else if (action === 'ring') {
         startAlarmMission(alarm, false);
       } else if (action === 'delete') {
-        runWithDeleteAuth(`${alarm.label || '알람'} 삭제`, () => {
-          state.alarms = state.alarms.filter((a) => a.id !== id);
-          saveState();
-          renderAlarms();
-          showToast('알람을 삭제했습니다.');
-        });
+        state.alarms = state.alarms.filter((a) => a.id !== id);
+        saveState();
+        renderAlarms();
+        showToast('알람을 삭제했습니다.');
       }
     });
 
@@ -1869,10 +1939,6 @@
       editorDraft.soundEnabled = !editorDraft.soundEnabled;
       renderEditorState();
     });
-    document.getElementById('edGradualToggle').addEventListener('click', () => {
-      editorDraft.gradualVolume = !editorDraft.gradualVolume;
-      renderEditorState();
-    });
     document.getElementById('edReadAloudToggle').addEventListener('click', () => {
       editorDraft.readAloud = !editorDraft.readAloud;
       renderEditorState();
@@ -1885,11 +1951,68 @@
       editorDraft.snoozeEnabled = !editorDraft.snoozeEnabled;
       renderEditorState();
     });
-    document.getElementById('edPreviewToneBtn').addEventListener('click', () => {
-      A.previewTone(document.getElementById('inputRingtone').value);
+    document.getElementById('edPreviewToneBtn').addEventListener('click', async () => {
+      const toneId = document.getElementById('inputRingtone').value;
+      const blob = await getToneBlob(toneId);
+      A.previewTone(toneId, blob);
     });
-    document.getElementById('inputVolume').addEventListener('input', (e) => {
-      document.getElementById('inputVolumeVal').textContent = `${e.target.value}%`;
+    document.getElementById('edPickMusicBtn').addEventListener('click', () => {
+      musicPickerContext = 'editor';
+      document.getElementById('deviceMusicInput').click();
+    });
+    document.getElementById('settingsPickMusicBtn').addEventListener('click', () => {
+      musicPickerContext = 'settings';
+      document.getElementById('deviceMusicInput').click();
+    });
+    document.getElementById('deviceMusicInput').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        const meta = await MDB.saveTrack(file);
+        const toneValue = `custom:${meta.id}`;
+        await refreshDeviceTracks();
+        if (musicPickerContext === 'editor') {
+          populateRingtoneSelect(toneValue);
+          showToast(`"${meta.name}" 음악을 알람음으로 선택했습니다.`);
+        } else {
+          state.settings.defaultRingtone = toneValue;
+          saveState();
+          renderSettings();
+          showToast(`"${meta.name}" 음악을 기본 알람음으로 추가했습니다.`);
+        }
+      } catch (_err) {
+        showToast('음악 파일을 저장하지 못했습니다. 다른 파일(MP3/M4A/WAV)을 시도하세요.');
+      }
+    });
+    document.getElementById('deviceMusicList').addEventListener('click', async (e) => {
+      const useBtn = e.target.closest('[data-music-use]');
+      if (useBtn) {
+        const id = useBtn.dataset.musicUse;
+        const toneVal = `custom:${id}`;
+        state.settings.defaultRingtone = toneVal;
+        saveState();
+        renderSettings();
+        const blob = await getToneBlob(toneVal);
+        A.previewTone(toneVal, blob);
+        return;
+      }
+      const delBtn = e.target.closest('[data-music-del]');
+      if (delBtn) {
+        const id = delBtn.dataset.musicDel;
+        const toneVal = `custom:${id}`;
+        await MDB.deleteTrack(id);
+        if (state.settings.defaultRingtone === toneVal) {
+          state.settings.defaultRingtone = 'galaxy-morning';
+        }
+        state.alarms.forEach((a) => {
+          if (a.ringtone === toneVal) a.ringtone = 'galaxy-morning';
+        });
+        saveState();
+        await refreshDeviceTracks();
+        renderSettings();
+        showToast('저장된 음악을 삭제했습니다.');
+      }
     });
 
     document.getElementById('alarmForm').addEventListener('submit', (e) => {
@@ -1910,8 +2033,8 @@
         quizCount: Number(document.getElementById('inputQuizCount').value) || 1,
         soundEnabled: editorDraft.soundEnabled,
         ringtone: document.getElementById('inputRingtone').value,
-        volume: Number(document.getElementById('inputVolume').value) || 85,
-        gradualVolume: editorDraft.gradualVolume,
+        volume: 100,
+        forceMaxVolume: true,
         readAloud: editorDraft.readAloud,
         vibrateEnabled: editorDraft.vibrateEnabled,
         vibratePattern: document.getElementById('inputVibePattern').value,
@@ -2109,12 +2232,10 @@
       const del = e.target.closest('[data-del-preset]');
       if (del) {
         e.stopPropagation();
-        runWithDeleteAuth('타이머 프리셋 삭제', () => {
-          state.timerPresets = state.timerPresets.filter((p) => p.id !== del.dataset.delPreset);
-          saveState();
-          renderTimerPresets();
-          showToast('프리셋을 삭제했습니다.');
-        });
+        state.timerPresets = state.timerPresets.filter((p) => p.id !== del.dataset.delPreset);
+        saveState();
+        renderTimerPresets();
+        showToast('프리셋을 삭제했습니다.');
         return;
       }
       const card = e.target.closest('[data-start-preset]');
@@ -2185,12 +2306,10 @@
     document.getElementById('customQuizList').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-delete-cq]');
       if (!btn) return;
-      runWithDeleteAuth('커스텀 퀴즈 삭제', () => {
-        state.customQuizzes = state.customQuizzes.filter((q) => q.id !== btn.dataset.deleteCq);
-        saveState();
-        renderQuizTab();
-        showToast('커스텀 퀴즈를 삭제했습니다.');
-      });
+      state.customQuizzes = state.customQuizzes.filter((q) => q.id !== btn.dataset.deleteCq);
+      saveState();
+      renderQuizTab();
+      showToast('커스텀 퀴즈를 삭제했습니다.');
     });
 
     // Settings
@@ -2222,11 +2341,6 @@
     });
     document.getElementById('toggleAutoSpeak').addEventListener('click', () => {
       state.settings.autoSpeak = !state.settings.autoSpeak;
-      saveState();
-      renderSettings();
-    });
-    document.getElementById('toggleEscalate').addEventListener('click', () => {
-      state.settings.escalateVolume = !state.settings.escalateVolume;
       saveState();
       renderSettings();
     });
@@ -2271,21 +2385,19 @@
       const btn = e.target.closest('[data-del-holiday]');
       if (!btn) return;
       const targetDate = btn.dataset.delHoliday;
-      runWithDeleteAuth('사용자 휴일 삭제', () => {
-        state.customHolidays = state.customHolidays.filter((h) => h.date !== targetDate);
-        saveState();
-        renderAlarms();
-        renderHolidaysAndSecurity();
-        showToast('사용자 휴일을 삭제했습니다.');
-      });
+      state.customHolidays = state.customHolidays.filter((h) => h.date !== targetDate);
+      saveState();
+      renderAlarms();
+      renderHolidaysAndSecurity();
+      showToast('사용자 휴일을 삭제했습니다.');
     });
 
-    // Security / fixed delete protection events
+    // Security / app-uninstall-only fixed password protection events
     document.getElementById('securityActionsArea').addEventListener('click', (e) => {
       const btn = e.target.closest('button');
       if (!btn || btn.id !== 'btnTestUninstall') return;
-      runWithDeleteAuth('WakeSpeak 앱 삭제(시뮬레이션)', () => {
-        showToast('비밀번호 확인 완료! 실제 앱에서는 여기서 삭제가 허용됩니다.');
+      runWithAppUninstallAuth(() => {
+        showToast('비밀번호 확인 완료! 실제 앱에서는 여기서 어플 삭제가 허용됩니다.');
       });
     });
 
@@ -2295,11 +2407,11 @@
     });
     document.getElementById('pwPromptForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (!pendingProtectedAction) return;
+      if (!pendingUninstallAction) return;
       const input = document.getElementById('pwPromptInput').value;
       const ok = await SEC.verifyPassword(input);
       if (ok) {
-        const fn = pendingProtectedAction.run;
+        const fn = pendingUninstallAction;
         closePasswordPrompt();
         fn();
       } else {
@@ -2313,18 +2425,16 @@
     });
 
     document.getElementById('resetDemoBtn').addEventListener('click', () => {
-      runWithDeleteAuth('데모 데이터 초기화', () => {
-        state = createDefaultState();
-        converterOffsetMin = 0;
-        document.getElementById('timeConverterSlider').value = '0';
-        saveState();
-        renderAlarms();
-        renderWorldClock();
-        renderQuizTab();
-        renderSettings();
-        renderTimerUI();
-        showToast('데모 데이터를 초기 상태로 복원했습니다.');
-      });
+      state = createDefaultState();
+      converterOffsetMin = 0;
+      document.getElementById('timeConverterSlider').value = '0';
+      saveState();
+      renderAlarms();
+      renderWorldClock();
+      renderQuizTab();
+      renderSettings();
+      renderTimerUI();
+      showToast('데모 데이터를 초기 상태로 복원했습니다.');
     });
 
     // Design lightbox
@@ -2414,6 +2524,7 @@
   }
 
   function init() {
+    populateRingtoneSelect(state.settings.defaultRingtone);
     renderAlarms();
     renderWorldClock();
     renderStopwatchButtons();
@@ -2422,6 +2533,7 @@
     renderSettings();
     updateEngineBadges();
     bindEvents();
+    refreshDeviceTracks();
     tickGlobalClock();
     setInterval(tickGlobalClock, 1000);
     registerServiceWorker();

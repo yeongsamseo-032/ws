@@ -80,8 +80,12 @@
             <span id="nextHolidayBadge" class="status-badge info">확인 중</span>
           </div>
           <div class="status-row">
-            <span>삭제 방지 잠금</span>
+            <span>어플 삭제 잠금</span>
             <span id="lockStatusBadge" class="status-badge ok">고정 보호됨</span>
+          </div>
+          <div class="status-row">
+            <span>알람 음량 모드</span>
+            <span class="status-badge ok">최대 100% 자동</span>
           </div>
         </div>
         <p class="panel-tip" id="engineHintText">
@@ -476,7 +480,7 @@
                   <span>공휴일 캘린더 · 시뮬레이션</span>
                 </button>
                 <button type="button" class="menu-item-btn" data-menu-action="security">
-                  <span>삭제 방지 비밀번호 잠금</span>
+                  <span>어플 삭제 (비밀번호 필요)</span>
                   <span class="menu-badge" id="menuLockBadge">고정 잠금</span>
                 </button>
               </div>
@@ -537,7 +541,7 @@
                   <div class="editor-toggle-row">
                     <div>
                       <div class="setting-label">알람음</div>
-                      <div class="setting-desc">벨소리 및 볼륨 조절</div>
+                      <div class="setting-desc">기본 벨소리 또는 내 스마트폰 음악 선택</div>
                     </div>
                     <button type="button" class="toggle-switch on" id="edSoundToggle" aria-label="알람음 사용"></button>
                   </div>
@@ -551,14 +555,12 @@
                       </select>
                       <button type="button" class="secondary-btn" id="edPreviewToneBtn" style="padding:10px;">미리듣기</button>
                     </div>
-                    <div class="vol-slider-row">
-                      <span>볼륨</span>
-                      <input type="range" id="inputVolume" class="galaxy-slider" min="10" max="100" step="5" value="85" />
-                      <span id="inputVolumeVal">85%</span>
-                    </div>
-                    <div class="editor-toggle-row" style="margin-top:8px;">
-                      <span style="font-size:12.5px;">점진적으로 볼륨 높이기</span>
-                      <button type="button" class="toggle-switch on" id="edGradualToggle" aria-label="점진적으로 볼륨 높이기"></button>
+                    <button type="button" class="music-picker-btn" id="edPickMusicBtn">
+                      🎵 내 스마트폰 음악에서 선택 (MP3 · M4A · WAV)
+                    </button>
+                    <div class="max-vol-pill">
+                      <span>🔊 최대 음량 100% 자동 반영</span>
+                      <span class="max-vol-tag">MAX</span>
                     </div>
                     <div class="editor-toggle-row" style="margin-top:8px;">
                       <span style="font-size:12.5px;">시간과 알람 이름 읽어주기 (TTS)</span>
@@ -843,10 +845,10 @@
                 </div>
                 <div class="setting-row">
                   <div>
-                    <div class="setting-label">볼륨 점진 상승 (기본값)</div>
-                    <div class="setting-desc">시간이 지날수록 알람 소리가 커집니다</div>
+                    <div class="setting-label">음량 설정 무관 최대 음량(100%) 자동 반영</div>
+                    <div class="setting-desc">네이티브 APK는 STREAM_ALARM 최대치로 자동 설정 · 웹은 리미터 기반 MAX 출력</div>
                   </div>
-                  <button type="button" class="toggle-switch" id="toggleEscalate" aria-label="볼륨 점진 상승"></button>
+                  <button type="button" class="toggle-switch on" id="toggleMaxVolume" aria-label="최대 음량 자동 반영" disabled style="opacity:0.9;"></button>
                 </div>
                 <div class="setting-row">
                   <div>
@@ -859,10 +861,18 @@
 
               <div class="glass-card">
                 <div class="card-head">
-                  <h3>기본 알람음 / 타이머음</h3>
-                  <span>탭하여 미리듣기</span>
+                  <h3>기본 알람음 · 내 스마트폰 음악</h3>
+                  <span>탭하여 선택/미리듣기</span>
                 </div>
                 <div id="ringtoneList"></div>
+                <div class="music-library-divider"></div>
+                <button type="button" class="music-picker-btn" id="settingsPickMusicBtn">
+                  🎵 내 스마트폰 음악 파일 추가 (MP3 · M4A · WAV)
+                </button>
+                <div id="deviceMusicList" class="device-music-list"></div>
+                <p class="security-note" style="margin-top:8px;">
+                  선택한 음악은 기기 브라우저의 <strong>IndexedDB</strong>에만 로컬 저장되어 새로고침 후에도 유지됩니다.
+                </p>
               </div>
 
               <div class="glass-card">
@@ -915,16 +925,16 @@
 
               <div class="glass-card" id="settingsSecurityCard">
                 <div class="card-head">
-                  <h3>설치 &amp; 삭제 방지 비밀번호 잠금</h3>
+                  <h3>무권한 설치 &amp; 어플 삭제 비밀번호 보호</h3>
                   <span id="settingsLockBadge" class="status-badge ok">고정 보호됨</span>
                 </div>
                 <div class="security-info-box">
-                  <strong>무권한 설치 · 비밀번호 변경 불가</strong><br />
-                  설치 시 별도 권한을 요구하지 않으며, 마이크 권한은 음성인식 사용 시점에만 요청합니다. 삭제 방지 비밀번호는 <strong>솔트 적용 SHA-256 해시로 고정</strong>되어 앱 내에서 수정하거나 해제할 수 없습니다.
+                  <strong>알람 리스트 삭제 = 자유(권한·비밀번호 없음)</strong><br />
+                  알람·퀴즈·프리셋·휴일 삭제는 즉시 가능하며, <strong>어플 자체 삭제</strong>만 변경 불가능한 고정 비밀번호(솔트 적용 SHA-256 해시)로 보호됩니다.
                 </div>
                 <div class="security-actions-grid" id="securityActionsArea"></div>
                 <p class="security-note">
-                  ⚠️ <strong>Android/갤럭시 OS 보안 안내</strong>: 앱 내 알람·퀴즈·프리셋·휴일·초기화 삭제는 추가 권한 없이 고정 비밀번호로 차단됩니다. 다만 안드로이드 정책상 <strong>OS 자체 앱 삭제(Uninstall)</strong>까지 무권한으로 막을 수는 없으므로, 실제 갤럭시 APK에서는 <strong>Device Admin / Knox·Family Link(MDM)</strong> 또는 <strong>갤럭시 보안 폴더</strong> 연동이 필요합니다.
+                  ⚠️ <strong>Android/갤럭시 OS 보안 안내</strong>: 실제 갤럭시 단말에서 안드로이드 정책상 무권한 일반 앱은 OS 자체 삭제(Uninstall)를 단독으로 막을 수 없습니다. APK 배포 시 <strong>Device Admin / Knox·Family Link(MDM)</strong> 또는 <strong>갤럭시 보안 폴더</strong> 연동을 사용해야 OS 삭제까지 비밀번호로 제한됩니다.
                 </p>
               </div>
 
@@ -968,8 +978,8 @@
               <div class="ring-clock" id="ringClockText">06:30</div>
               <div class="ring-alarm-name" id="ringAlarmName">WakeSpeak · 아침 기상 알람</div>
               <div class="volume-bar-wrap">
-                <span>볼륨</span>
-                <div class="volume-track"><div class="volume-fill" id="volumeBarFill"></div></div>
+                <span>최대 음량</span>
+                <div class="volume-track"><div class="volume-fill" id="volumeBarFill" style="width:100%;"></div></div>
                 <span id="ringElapsedText">0초</span>
               </div>
             </div>
@@ -1091,27 +1101,31 @@
     </div>
   </div>
 
-  <!-- Delete Protection: Password Prompt Modal (Fixed Password, Read-Only) -->
+  <!-- App Uninstall Protection: Fixed Password Modal -->
   <div class="sheet-backdrop modal-center-backdrop" id="passwordPromptBackdrop" role="dialog" aria-modal="true" aria-labelledby="pwPromptTitle">
     <div class="security-modal" id="pwPromptBox">
       <div class="security-modal-icon">🔒</div>
-      <h3 id="pwPromptTitle">삭제 비밀번호 확인</h3>
-      <p id="pwPromptDesc">보호된 항목을 삭제하려면 고정 비밀번호를 입력하세요.</p>
+      <h3 id="pwPromptTitle">어플 삭제 비밀번호 확인</h3>
+      <p id="pwPromptDesc">어플 자체를 삭제하려면 고정 비밀번호를 입력하세요.</p>
       <form id="pwPromptForm">
         <input type="password" id="pwPromptInput" class="field-input" placeholder="비밀번호 입력" autocomplete="current-password" required />
         <div class="pw-error-text" id="pwPromptError"></div>
         <div class="sheet-actions" style="margin-top: 12px;">
           <button type="button" class="secondary-btn" id="pwPromptCancelBtn">취소</button>
-          <button type="submit" class="primary-btn">확인</button>
+          <button type="submit" class="primary-btn">삭제 인증</button>
         </div>
       </form>
     </div>
   </div>
 
+  <!-- Hidden Audio Picker for Smartphone Music Library -->
+  <input type="file" id="deviceMusicInput" accept="audio/*" style="display: none;" aria-hidden="true" />
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="js/quizzes.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/musicdb.js"></script>
   <script src="js/speech.js"></script>
   <script src="js/worldclock.js"></script>
   <script src="js/holidays.js"></script>

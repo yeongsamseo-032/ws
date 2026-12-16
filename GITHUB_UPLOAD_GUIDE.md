@@ -11,9 +11,10 @@
 포함되는 파일:
 - 앱 본체: `index.html`, `styles.css`, `manifest.json`, `sw.js`, `.nojekyll`, `.gitignore`
 - 실행 스크립트: `start-server.ps1`, `launch-demo.ps1`
-- 로직 모듈: `js/` (7개 파일: `app.js`, `audio.js`, `holidays.js`, `quizzes.js`, `security.js`, `speech.js`, `worldclock.js`)
+- 로직 모듈: `js/` (8개 파일: `app.js`, `audio.js`, `holidays.js`, `musicdb.js`, `quizzes.js`, `security.js`, `speech.js`, `worldclock.js`)
 - 나노바나나 디자인 에셋: `assets/` (6개 이미지)
 - GitHub 문서: `README.md`, `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `docs/DESIGN.md`, `docs/ANDROID_PORTING.md`, `.github/ISSUE_TEMPLATE/`
+- 묶음 압축본: **`C:\Users\yeong\WakeSpeak-GitHub-Upload.zip`** (압축을 풀고 그대로 GitHub에 업로드 가능)
 
 > **참고**: `GITHUB_UPLOAD_GUIDE.md`(이 안내서)는 업로드해도 무방하고, 원치 않으시면 업로드 시 빼셔도 됩니다. 프로젝트 내 모든 파일에 평문 비밀번호나 개인 API 키는 포함되어 있지 않습니다.
 
