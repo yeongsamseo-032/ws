@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.WakeSpeak" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/bg_app</item>
+        <item name="android:statusBarColor">@color/bg_app</item>
+        <item name="android:navigationBarColor">@color/bg_app</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.WakeSpeak.Ringing" parent="Theme.WakeSpeak">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">@color/bg_app</item>
+    </style>
+</resources>

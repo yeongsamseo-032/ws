@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_app">#070B18</color>
+    <color name="bg_card">#11182E</color>
+    <color name="accent_indigo">#5B6CFF</color>
+    <color name="accent_cyan">#38BDF8</color>
+    <color name="accent_coral">#FF8A5B</color>
+    <color name="accent_emerald">#22C55E</color>
+    <color name="text_primary">#F8FAFC</color>
+    <color name="text_secondary">#94A3B8</color>
+</resources>

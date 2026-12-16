@@ -325,6 +325,7 @@
         security: SEC.getFixedLock(),
         timerPresets: Array.isArray(parsed.timerPresets) ? parsed.timerPresets : def.timerPresets,
         customQuizzes: Array.isArray(parsed.customQuizzes) ? parsed.customQuizzes : [],
+        nativeTracks: Array.isArray(parsed.nativeTracks) ? parsed.nativeTracks : [],
         settings: Object.assign({}, def.settings, parsed.settings || {}),
         stats: Object.assign({}, def.stats, parsed.stats || {})
       };
@@ -333,12 +334,119 @@
     }
   }
 
+  function isNativeAndroid() {
+    return Boolean(window.WakeSpeakNative && typeof window.WakeSpeakNative.syncState === 'function');
+  }
+
+  function syncNativeAlarms() {
+    if (!isNativeAndroid()) return;
+    try {
+      const payload = {
+        alarms: state.alarms,
+        customHolidays: state.customHolidays,
+        settings: state.settings,
+        quizzes: Q.BUILTIN_QUIZZES.concat(Array.isArray(state.customQuizzes) ? state.customQuizzes : [])
+      };
+      window.WakeSpeakNative.syncState(JSON.stringify(payload));
+    } catch (_e) {
+      // Ignore native bridge sync error
+    }
+  }
+
+  function triggerNativeAlarm(alarmConfig) {
+    if (!isNativeAndroid() || typeof window.WakeSpeakNative.triggerAlarmNow !== 'function') return false;
+    try {
+      const fallback = state.alarms.find((a) => a.enabled) || state.alarms[0] || {
+        id: 'alarm-demo',
+        hour: new Date().getHours(),
+        minute: new Date().getMinutes(),
+        days: [],
+        onceDate: '',
+        label: '영어 음성 퀴즈 시연',
+        category: 'daily',
+        difficulty: 'medium',
+        quizCount: 1,
+        soundEnabled: true,
+        ringtone: state.settings.defaultRingtone,
+        readAloud: state.settings.autoSpeak,
+        vibrateEnabled: true,
+        vibratePattern: 'basic',
+        snoozeEnabled: true,
+        snoozeInterval: 5,
+        snoozeRepeats: 3,
+        skipHolidays: false,
+        enabled: true
+      };
+      syncNativeAlarms();
+      window.WakeSpeakNative.triggerAlarmNow(JSON.stringify(Object.assign({}, fallback, alarmConfig || {})));
+      return true;
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  function renderNativePermissionBanner() {
+    if (!isNativeAndroid() || typeof window.WakeSpeakNative.getPermissionStatus !== 'function') return;
+    const host = document.getElementById('tab-alarms');
+    const alarmList = document.getElementById('alarmList');
+    if (!host || !alarmList) return;
+    let banner = document.getElementById('nativePermBanner');
+    let status = null;
+    try {
+      status = JSON.parse(window.WakeSpeakNative.getPermissionStatus());
+    } catch (_e) {
+      return;
+    }
+    const missing = [];
+    if (!status.notifications) missing.push({ label: '알림', action: 'runtime' });
+    if (!status.microphone) missing.push({ label: '마이크', action: 'runtime' });
+    if (!status.exactAlarm) missing.push({ label: '정확한 알람', action: 'exact' });
+    if (!status.fullScreenIntent) missing.push({ label: '잠금화면 전체표시', action: 'fullscreen' });
+    if (!status.batteryExempt) missing.push({ label: '배터리 제한 없음', action: 'battery' });
+
+    if (missing.length === 0) {
+      if (banner) banner.remove();
+      return;
+    }
+
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'nativePermBanner';
+      banner.className = 'holiday-banner';
+      banner.style.flexDirection = 'column';
+      banner.style.alignItems = 'stretch';
+      banner.style.gap = '8px';
+      banner.style.background = 'rgba(255, 138, 91, 0.14)';
+      banner.style.borderColor = 'rgba(255, 138, 91, 0.42)';
+      host.insertBefore(banner, alarmList);
+      banner.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-native-perm]');
+        if (!btn || !isNativeAndroid()) return;
+        const act = btn.dataset.nativePerm;
+        if (act === 'runtime') window.WakeSpeakNative.requestAllPermissions();
+        else if (act === 'exact') window.WakeSpeakNative.openExactAlarmSettings();
+        else if (act === 'fullscreen') window.WakeSpeakNative.openFullScreenIntentSettings();
+        else if (act === 'battery') window.WakeSpeakNative.openBatteryOptimizationSettings();
+      });
+    }
+
+    banner.innerHTML = `
+      <div style="font-size:12px; font-weight:700; color:#ffd8c7;">
+        화면 꺼짐 알람 권한 설정 필요 (${missing.map((m) => escapeHtml(m.label)).join(' · ')})
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:6px;">
+        ${missing.map((m) => `<button type="button" class="mini-action-btn ring-now" data-native-perm="${m.action}">${escapeHtml(m.label)} 허용</button>`).join('')}
+      </div>
+    `;
+  }
+
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (_e) {
       // Ignore storage errors
     }
+    syncNativeAlarms();
   }
 
   function showToast(message) {
@@ -519,8 +627,9 @@
   }
 
   async function refreshDeviceTracks() {
-    if (!MDB) return;
-    deviceTracks = await MDB.listTracks();
+    const idbTracks = MDB ? await MDB.listTracks() : [];
+    const nativeTracks = Array.isArray(state.nativeTracks) ? state.nativeTracks : [];
+    deviceTracks = nativeTracks.concat(idbTracks);
     populateRingtoneSelect(document.getElementById('inputRingtone').value);
     renderDeviceMusicList();
     renderAlarms();
@@ -539,6 +648,39 @@
       getToneBlob(toneId).catch(() => null),
       new Promise((resolve) => setTimeout(() => resolve(null), ms))
     ]);
+  }
+
+  function showAlarmNotification(alarm) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const title = `WakeSpeak 알람 · ${alarm.label || '영어 퀴즈 알람'}`;
+    const options = {
+      body: '영어로 퀴즈 정답을 말해 알람을 해제하세요!',
+      icon: 'assets/wakespeak-icon.jpg',
+      requireInteraction: true,
+      renotify: true,
+      tag: 'wakespeak-alarm',
+      vibrate: alarm.vibrateEnabled === false ? undefined : [400, 200, 400]
+    };
+
+    // Android Chrome forbids `new Notification()` and requires ServiceWorkerRegistration.showNotification()
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistration().then((reg) => {
+        if (reg && typeof reg.showNotification === 'function') {
+          return reg.showNotification(title, options);
+        }
+        try { new Notification(title, options); } catch (_e) { /* ignore */ }
+        return undefined;
+      }).catch(() => {
+        try { new Notification(title, options); } catch (_e) { /* ignore */ }
+      });
+      return;
+    }
+
+    try {
+      new Notification(title, options);
+    } catch (_e) {
+      // Ignore notification error
+    }
   }
 
   function requestNotificationPermissionOnGesture() {
@@ -1516,17 +1658,7 @@
       startTitleFlash(alarm.label || 'WakeSpeak');
       requestScreenWakeLock();
 
-      if ('Notification' in window && Notification.permission === 'granted') {
-        try {
-          new Notification(`WakeSpeak 알람 · ${alarm.label || '영어 퀴즈 알람'}`, {
-            body: '영어로 퀴즈 정답을 말해 알람을 해제하세요!',
-            icon: 'assets/wakespeak-icon.jpg',
-            requireInteraction: true
-          });
-        } catch (_e) {
-          // Ignore notification error
-        }
-      }
+      showAlarmNotification(alarm);
 
       const now = new Date();
       const fmt = formatClockTime(now.getHours(), now.getMinutes());
@@ -2016,6 +2148,8 @@
     }
 
     if (mission.active) return;
+    // In the native Android APK, AlarmManager.setAlarmClock() exclusively handles exact alarm firing
+    if (isNativeAndroid()) return;
 
     // Check current minute and up to 60 missed minutes (ONLY for minutes at/after appStartedAt - 59s)
     // so background tab throttling or short sleep never silently drops an alarm.
@@ -2069,8 +2203,12 @@
     });
 
     // Side panel actions
-    document.getElementById('sideTriggerBtn').addEventListener('click', () => startAlarmMission(null, false));
-    document.getElementById('inlineTriggerBtn').addEventListener('click', () => startAlarmMission(null, false));
+    document.getElementById('sideTriggerBtn').addEventListener('click', () => {
+      if (!triggerNativeAlarm(null)) startAlarmMission(null, false);
+    });
+    document.getElementById('inlineTriggerBtn').addEventListener('click', () => {
+      if (!triggerNativeAlarm(null)) startAlarmMission(null, false);
+    });
     document.getElementById('openQuizChipBtn').addEventListener('click', openQuizPage);
     document.getElementById('sideOpenQuizBtn').addEventListener('click', openQuizPage);
     document.getElementById('sideOpenSettingsBtn').addEventListener('click', openSettingsPage);
@@ -2142,6 +2280,9 @@
     document.getElementById('cancelSnoozeBtn').addEventListener('click', () => {
       snooze.active = false;
       document.getElementById('snoozeBanner').style.display = 'none';
+      if (isNativeAndroid() && typeof window.WakeSpeakNative.cancelSnooze === 'function') {
+        try { window.WakeSpeakNative.cancelSnooze(); } catch (_e) { /* ignore */ }
+      }
       showToast('예약된 다시 울림을 취소했습니다.');
     });
 
@@ -2195,7 +2336,7 @@
         renderAlarms();
         showToast('알람을 복제했습니다.');
       } else if (action === 'ring') {
-        startAlarmMission(alarm, false);
+        if (!triggerNativeAlarm(alarm)) startAlarmMission(alarm, false);
       } else if (action === 'delete') {
         state.alarms = state.alarms.filter((a) => a.id !== id);
         saveState();
@@ -2314,10 +2455,18 @@
     });
     document.getElementById('edPickMusicBtn').addEventListener('click', () => {
       musicPickerContext = 'editor';
+      if (isNativeAndroid() && typeof window.WakeSpeakNative.pickMusicFile === 'function') {
+        window.WakeSpeakNative.pickMusicFile('editor');
+        return;
+      }
       document.getElementById('deviceMusicInput').click();
     });
     document.getElementById('settingsPickMusicBtn').addEventListener('click', () => {
       musicPickerContext = 'settings';
+      if (isNativeAndroid() && typeof window.WakeSpeakNative.pickMusicFile === 'function') {
+        window.WakeSpeakNative.pickMusicFile('settings');
+        return;
+      }
       document.getElementById('deviceMusicInput').click();
     });
     document.getElementById('deviceMusicInput').addEventListener('change', async (e) => {
@@ -2357,7 +2506,10 @@
       if (delBtn) {
         const id = delBtn.dataset.musicDel;
         const toneVal = `custom:${id}`;
-        await MDB.deleteTrack(id);
+        if (Array.isArray(state.nativeTracks)) {
+          state.nativeTracks = state.nativeTracks.filter((t) => t.id !== id);
+        }
+        try { await MDB.deleteTrack(id); } catch (_e) { /* ignore if native-only track */ }
         if (state.settings.defaultRingtone === toneVal) {
           state.settings.defaultRingtone = 'galaxy-morning';
         }
@@ -2938,6 +3090,7 @@
   }
 
   function registerServiceWorker() {
+    if (isNativeAndroid()) return;
     if (
       'serviceWorker' in navigator &&
       (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')
@@ -3000,7 +3153,51 @@
       }
     });
     window.addEventListener('focus', () => tickGlobalClock(true));
+    window.onWakeSpeakNativeSyncDisabled = (ids) => {
+      if (!Array.isArray(ids) || ids.length === 0) return;
+      let changed = false;
+      state.alarms.forEach((a) => {
+        if (ids.includes(a.id) && a.enabled) {
+          a.enabled = false;
+          changed = true;
+        }
+      });
+      if (changed) {
+        saveState();
+        renderAlarms();
+      }
+    };
+    window.onWakeSpeakNativeMusicPicked = (trackKey, fileName, ctx) => {
+      if (!trackKey) return;
+      const cleanName = String(fileName || '내 스마트폰 음악').replace(/\.[^/.]+$/, '').trim() || '내 스마트폰 음악';
+      if (!Array.isArray(state.nativeTracks)) state.nativeTracks = [];
+      state.nativeTracks = state.nativeTracks.filter((t) => t.id !== trackKey);
+      state.nativeTracks.unshift({
+        id: trackKey,
+        name: cleanName,
+        sizeLabel: '기기 파일 (네이티브)'
+      });
+      const toneValue = `custom:${trackKey}`;
+      if (ctx !== 'editor') {
+        state.settings.defaultRingtone = toneValue;
+      }
+      saveState();
+      refreshDeviceTracks();
+      if (ctx === 'editor') {
+        populateRingtoneSelect(toneValue);
+        showToast(`"${cleanName}" 음악을 알람음으로 선택했습니다.`);
+      } else {
+        renderSettings();
+        showToast(`"${cleanName}" 음악을 기본 알람음으로 추가했습니다.`);
+      }
+    };
+    window.onWakeSpeakNativePermissionsChanged = () => {
+      renderNativePermissionBanner();
+    };
+
     registerServiceWorker();
+    syncNativeAlarms();
+    renderNativePermissionBanner();
   }
 
   if (document.readyState === 'loading') {
