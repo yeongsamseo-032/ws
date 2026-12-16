@@ -22,6 +22,7 @@
   let alarmInterval = null;
   let timerInterval = null;
   let vibrateTimer = null;
+  let previewTimer = null;
 
   // Custom local music playback state
   let customAudioEl = null;
@@ -71,7 +72,7 @@
 
   function playNote(freq, duration, type, volume, delaySec) {
     const ctx = ensureContext();
-    if (!ctx || isMuted) return;
+    if (!ctx || isMuted || isContextBlockedState(ctx)) return;
 
     const now = ctx.currentTime + (delaySec || 0);
     const osc = ctx.createOscillator();
@@ -326,6 +327,10 @@
 
   function stopAlarm() {
     isPlaying = false;
+    if (previewTimer) {
+      global.clearTimeout(previewTimer);
+      previewTimer = null;
+    }
     if (alarmInterval) {
       global.clearInterval(alarmInterval);
       alarmInterval = null;
@@ -386,7 +391,8 @@
     isMuted = false;
     const prevTone = currentToneId;
     startAlarm(toneId, true, 'off', customBlob);
-    global.setTimeout(() => {
+    previewTimer = global.setTimeout(() => {
+      previewTimer = null;
       stopAlarm();
       currentToneId = prevTone;
       isMuted = prevMuted;

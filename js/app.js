@@ -1976,10 +1976,19 @@
 
   function tickGlobalClock(force) {
     const nowMs = Date.now();
-    if (!force && nowMs - lastGlobalTickMs < 600) return;
+    // Guard against duplicate worker+interval ticks within 600ms, but never freeze if the clock jumps backward
+    if (!force && nowMs >= lastGlobalTickMs && nowMs - lastGlobalTickMs < 600) return;
     lastGlobalTickMs = nowMs;
 
     const now = new Date(nowMs);
+    try {
+      const sheet = document.getElementById('alarmSheetBackdrop');
+      if (sheet && sheet.classList.contains('open')) {
+        updateEditorPreview();
+      }
+    } catch (_e) {
+      // Never block alarm checks on preview updates
+    }
     try {
       const fmt = formatClockTime(now.getHours(), now.getMinutes());
       const statusClock = document.getElementById('statusClock');
@@ -2095,7 +2104,17 @@
           renderAlarms();
           showToast(state.alarmSort === 'time' ? '알람을 시간순으로 정렬했습니다.' : '알람을 등록순으로 정렬했습니다.');
         } else if (act === 'toggle-all-on') {
-          state.alarms.forEach((a) => { a.enabled = true; });
+          const todayIso = getTodayIsoDate(new Date());
+          state.alarms.forEach((a) => {
+            a.enabled = true;
+            if ((!a.days || a.days.length === 0) && a.onceDate && a.onceDate < todayIso) {
+              a.onceDate = '';
+            }
+          });
+          triggeredAlarmKeys.clear();
+          A.unlockAudio();
+          requestNotificationPermissionOnGesture();
+          requestScreenWakeLock();
           saveState();
           renderAlarms();
           showToast('모든 알람을 켰습니다.');
